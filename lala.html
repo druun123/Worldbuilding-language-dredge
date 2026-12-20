@@ -1,0 +1,2788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Visual Logic & Inline SVG Glyph Node Editor</title>
+<style>
+  :root {
+    --sidebar-bg: #252526;
+    --sidebar-header-bg: #2d2d2d;
+    --sidebar-border: #3c3c3c;
+    --node-bg: #2c2c2c;
+    --node-header-bg: #383838;
+    --node-border: #444444;
+    --board-bg: #1e1e1e;
+    --grid-color: #333333;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body, html {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--board-bg);
+    font-family: sans-serif; color: #fff; display: flex;
+  }
+  .sidebar {
+    width: 270px; height: 100vh; background: var(--sidebar-bg);
+    display: flex; flex-direction: column; z-index: 10; flex-shrink: 0;
+  }
+  #left-sidebar { border-right: 1px solid var(--sidebar-border); overflow-y: auto; }
+  #right-sidebar { border-left: 1px solid var(--sidebar-border); }
+  .sidebar-header {
+    padding: 9px 11px; background: var(--sidebar-header-bg);
+    border-bottom: 1px solid var(--sidebar-border);
+    display: flex; justify-content: space-between; align-items: center; gap: 4px;
+  }
+  .sidebar-header h2 {
+    margin: 0; font-size: 11px; font-weight: 700; color: #ddd;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .btn-small {
+    background: #4caf50; color: #fff; border: none; border-radius: 4px;
+    padding: 4px 7px; font-size: 11px; cursor: pointer; font-weight: bold;
+  }
+  .btn-small:hover { filter: brightness(1.1); }
+  .btn-sec { background: #3e3e42; color: #eee; }
+  .btn-accent { background: #7c3aed; color: #fff; }
+  #graph-list {
+    max-height: 130px; overflow-y: auto; padding: 6px;
+    display: flex; flex-direction: column; gap: 4px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+  .graph-item {
+    padding: 5px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+    display: flex; justify-content: space-between; align-items: center; color: #ccc;
+  }
+  .graph-item:hover { background: rgba(255,255,255,0.06); }
+  .graph-item.active {
+    background: rgba(255,255,255,0.12); color: #fff; font-weight: bold;
+    border-left: 3px solid #4caf50;
+  }
+  .icon-btn {
+    background: none; border: none; color: #ccc; cursor: pointer;
+    font-size: 11px; padding: 2px 4px; border-radius: 3px;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+  .icon-btn.del:hover { background: #d32f2f; color: #fff; }
+
+  .var-add-row {
+    padding: 7px; display: flex; gap: 4px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+  .var-add-row input, .var-add-row select {
+    background: #1a1a1a; border: 1px solid #444; color: #fff;
+    padding: 4px 6px; border-radius: 4px; font-size: 11px; user-select: text;
+  }
+  #new-var-input { flex: 1; min-width: 0; }
+  #var-list {
+    max-height: 185px; overflow-y: auto; padding: 6px;
+    display: flex; flex-direction: column; gap: 5px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+  .var-item {
+    background: rgba(0,0,0,0.25); border: 1px solid var(--sidebar-border);
+    border-radius: 4px; padding: 5px 7px; display: flex;
+    justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .var-name {
+    font-family: monospace; font-size: 11px; color: #9cdcfe;
+    max-width: 75px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .var-num-input {
+    width: 65px; background: #181818; border: 1px solid #555; color: #b5cea8;
+    border-radius: 3px; padding: 2px 5px; font-family: monospace; font-size: 11px; user-select: text;
+  }
+  .var-toggle {
+    padding: 2px 7px; border-radius: 3px; border: 1px solid #555;
+    background: #222; color: #aaa; font-size: 10px; font-weight: bold; cursor: pointer;
+  }
+  .var-toggle.true { background: #4caf50; color: #fff; border-color: #66bb6a; }
+
+  .svg-text-box {
+    min-width: 95px; max-width: 150px; min-height: 24px; background: #141414;
+    border: 1px solid #555; border-radius: 4px; padding: 2px 6px;
+    display: inline-flex; align-items: center; flex-wrap: wrap; gap: 1px;
+    font-family: monospace; font-size: 12px; color: #ce9178; cursor: text; outline: none;
+  }
+  .svg-text-box:focus { border-color: #a855f7; box-shadow: 0 0 0 1px #a855f7; }
+  .svg-text-box.alt-active { border-color: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.5); }
+  .svg-text-box:empty::before { content: attr(data-placeholder); color: #666; font-size: 10px; }
+  .inline-glyph { width: 14px; height: 14px; display: inline-block; vertical-align: middle; flex-shrink: 0; }
+  .inline-glyph polyline { fill: none; stroke: #c084fc; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+  .big-display-box {
+    min-width: 90px; min-height: 32px; background: #111; border: 1px solid #333;
+    border-radius: 4px; padding: 4px 8px; display: flex; align-items: center;
+    justify-content: center; gap: 2px; font-family: monospace; font-size: 15px; color: #38bdf8;
+  }
+  .big-display-box .inline-glyph { width: 22px; height: 22px; }
+  .big-display-box .inline-glyph polyline { stroke: #38bdf8; }
+
+  .tri-strip-box {
+    display: flex; align-items: center; justify-content: center;
+    background: #141414; border: 1px solid #333; border-radius: 4px;
+    padding: 4px 6px; min-width: 36px; min-height: 28px;
+  }
+  .tri-strip-box polygon {
+    fill: rgba(56, 189, 248, 0.25);
+    stroke: #38bdf8;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  #theme-panel { padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 11px; }
+  .theme-row { display: flex; justify-content: space-between; align-items: center; color: #ccc; }
+  .theme-row input[type="color"] { width: 34px; height: 19px; border: 1px solid #555; border-radius: 3px; background: none; cursor: pointer; padding: 0; }
+  .theme-row select, .theme-row input[type="range"] { width: 115px; background: #1a1a1a; color: #fff; border: 1px solid #444; border-radius: 3px; font-size: 11px; padding: 2px; }
+  .preset-bar { display: flex; gap: 4px; margin-top: 3px; }
+  .preset-btn { flex: 1; padding: 4px; font-size: 10px; background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px; cursor: pointer; }
+  .preset-btn:hover { border-color: #4caf50; }
+
+  #gate-palette { padding: 8px; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; flex: 1; }
+  .palette-section { font-size: 10px; font-weight: bold; color: #888; text-transform: uppercase; margin-top: 6px; letter-spacing: 0.5px; }
+  .palette-item { background: rgba(255,255,255,0.04); border: 1px solid var(--sidebar-border); border-radius: 5px; padding: 7px 10px; cursor: grab; display: flex; justify-content: space-between; align-items: center; }
+  .palette-item:hover { border-color: #4caf50; background: rgba(255,255,255,0.08); }
+  .palette-title { font-size: 12px; font-weight: bold; }
+  .palette-badge { font-size: 10px; padding: 2px 6px; border-radius: 8px; background: rgba(0,0,0,0.35); color: #aaa; }
+
+  #viewport { flex: 1; height: 100vh; position: relative; cursor: grab; overflow: hidden; background-color: var(--board-bg); }
+  #viewport:active { cursor: grabbing; }
+  #world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  #wires { position: absolute; top: 0; left: 0; width: 10000px; height: 10000px; pointer-events: none; overflow: visible; }
+  path { fill: none; stroke: #666; stroke-width: 3px; }
+  path.active-wire { stroke: #4caf50; filter: drop-shadow(0 0 4px rgba(76, 175, 80, 0.5)); }
+  path.num-wire { stroke: #38bdf8; }
+  path.str-wire { stroke: #c084fc; }
+
+  .node { position: absolute; min-width: 170px; background: var(--node-bg); border: 1px solid var(--node-border); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
+  .node.gated-node { border-color: #f59e0b; }
+  .node-header { padding: 6px 10px; background: var(--node-header-bg); border-bottom: 1px solid var(--node-border); border-radius: 6px 6px 0 0; font-size: 12px; font-weight: bold; cursor: move; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .gated-badge { font-size: 9px; background: #f59e0b; color: #000; padding: 1px 4px; border-radius: 3px; font-weight: 800; }
+  .node-del { background: none; border: none; color: #999; cursor: pointer; font-size: 11px; }
+  .node-del:hover { color: #ff5252; }
+  .node-body { padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ports-col { display: flex; flex-direction: column; gap: 8px; }
+  .port-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #ccc; }
+  .port-row.out { justify-content: flex-end; }
+  .port { width: 12px; height: 12px; border-radius: 50%; background: #777; border: 2px solid #222; cursor: crosshair; flex-shrink: 0; }
+  .port.num-port { border-radius: 3px; background: #0284c7; }
+  .port.str-port { transform: rotate(45deg); border-radius: 2px; background: #9333ea; }
+  .port.on { background: #4caf50; }
+  .port.in { margin-left: -16px; }
+  .port.out { margin-right: -16px; }
+  .node-controls { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .node-input, .node-select { background: #181818; color: #fff; border: 1px solid #555; border-radius: 4px; padding: 3px 6px; font-family: monospace; font-size: 11px; width: 96px; user-select: text; }
+  .switch-btn { padding: 4px 10px; border-radius: 4px; border: 1px solid #555; background: #222; color: #aaa; font-size: 11px; font-weight: bold; cursor: pointer; }
+  .switch-btn.on { background: #4caf50; color: #fff; border-color: #66bb6a; }
+  .lamp { width: 24px; height: 24px; border-radius: 50%; background: #222; border: 2px solid #555; }
+  .lamp.on { background: #4caf50; border-color: #a5d6a7; box-shadow: 0 0 12px #4caf50; }
+  .num-readout { font-family: monospace; font-size: 14px; font-weight: bold; color: #38bdf8; background: #141414; padding: 3px 8px; border-radius: 4px; border: 1px solid #333; }
+
+  #context-menu { position: fixed; display: none; background: #2d2d30; border: 1px solid #555; border-radius: 5px; padding: 4px; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.6); }
+  .ctx-item { padding: 6px 12px; font-size: 12px; cursor: pointer; border-radius: 3px; color: #eee; }
+  .ctx-item:hover { background: #4caf50; color: #fff; }
+  #glyph-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 200; }
+  .modal-card { background: #252526; border: 1px solid #444; border-radius: 8px; width: 560px; max-width: 95vw; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3c3c3c; padding-bottom: 8px; }
+  .modal-body { display: flex; gap: 16px; }
+  .letter-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; width: 220px; }
+  .letter-btn { background: #1e1e1e; border: 1px solid #444; color: #ddd; border-radius: 4px; padding: 6px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; }
+  .letter-btn.active { border-color: #a855f7; background: #312542; color: #fff; }
+  .draw-area { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #glyph-canvas { width: 240px; height: 240px; background: #141414; border: 1px solid #555; border-radius: 6px; cursor: crosshair; }
+  .draw-controls { display: flex; gap: 6px; }
+</style>
+</head>
+<body>
+<aside id="left-sidebar" class="sidebar">
+  <div class="sidebar-header">
+    <h2>Graphs</h2>
+    <div style="display:flex;gap:3px;">
+      <button id="open-glyphs-btn" class="btn-small btn-accent">SVG Glyphs</button>
+      <button id="export-btn" class="btn-small btn-sec">Export</button>
+      <button id="import-btn" class="btn-small btn-sec">Import</button>
+      <button id="new-graph-btn" class="btn-small">+</button>
+      <input type="file" id="import-file" accept=".json" style="display:none" />
+    </div>
+  </div>
+  <div id="graph-list"></div>
+
+  <div class="sidebar-header">
+    <h2>Variables</h2>
+    <span style="font-size:10px;color:#c084fc;">Hold Alt = SVG Glyph</span>
+  </div>
+  <div class="var-add-row">
+    <input type="text" id="new-var-input" placeholder="Name (e.g. word)" />
+    <select id="new-var-type">
+      <option value="str">Text</option>
+      <option value="bool">Bool</option>
+      <option value="num">Num</option>
+    </select>
+    <button id="add-var-btn" class="btn-small">Add</button>
+  </div>
+  <div id="var-list"></div>
+
+  <div class="sidebar-header"><h2>Board & UI Colors</h2></div>
+  <div id="theme-panel">
+    <div class="theme-row"><span>Board Background</span><input type="color" id="col-board" /></div>
+    <div class="theme-row"><span>Grid Pattern Color</span><input type="color" id="col-grid" /></div>
+    <div class="theme-row"><span>Grid Style</span><select id="grid-style"><option value="dots">Dots</option><option value="lines">Grid Lines</option><option value="solid">Solid</option></select></div>
+    <div class="theme-row"><span>Grid Size</span><input type="range" id="grid-size" min="12" max="60" /></div>
+    <div class="theme-row"><span>Sidebar Background</span><input type="color" id="col-sidebar" /></div>
+    <div class="theme-row"><span>Sidebar Headers</span><input type="color" id="col-sheader" /></div>
+    <div class="theme-row"><span>Node Body</span><input type="color" id="col-node" /></div>
+    <div class="theme-row"><span>Node Headers</span><input type="color" id="col-nheader" /></div>
+    <div class="theme-row"><span>Borders</span><input type="color" id="col-border" /></div>
+    <div class="preset-bar">
+      <button class="preset-btn" data-preset="dark">Dark</button>
+      <button class="preset-btn" data-preset="blueprint">Blueprint</button>
+      <button class="preset-btn" data-preset="slate">Slate</button>
+      <button class="preset-btn" data-preset="pcb">PCB</button>
+    </div>
+  </div>
+</aside>
+
+<div id="viewport"><div id="world"><svg id="wires"></svg></div></div>
+<aside id="right-sidebar" class="sidebar"><div class="sidebar-header"><h2>Blocks</h2></div><div id="gate-palette"></div></aside>
+<div id="context-menu"><div class="ctx-item" id="ctx-toggle-gated">Toggle Input-Gated Mode</div></div>
+
+<div id="glyph-modal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 style="margin:0;font-size:14px;">Inline SVG Glyph Designer (Hold Alt while typing)</h3>
+      <button id="close-glyphs-btn" class="btn-small btn-sec">Done</button>
+    </div>
+    <div class="modal-body">
+      <div class="letter-grid" id="letter-grid"></div>
+      <div class="draw-area">
+        <div style="font-size:12px;color:#ccc;">Drawing Inline SVG for: <strong id="editing-letter-label" style="color:#c084fc;font-size:15px;">A</strong></div>
+        <svg id="glyph-canvas" viewBox="0 0 100 100"></svg>
+        <div class="draw-controls">
+          <button id="glyph-new-stroke" class="btn-small btn-accent">New Stroke</button>
+          <button id="glyph-undo" class="btn-small btn-sec">Undo Point</button>
+          <button id="glyph-clear" class="btn-small" style="background:#d32f2f;">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SVG_NS = ['http://', 'www.w3.org', '/2000/svg'].join('');
+  const viewport = document.getElementById('viewport');
+  const world = document.getElementById('world');
+  const wiresSvg = document.getElementById('wires');
+  const ctxMenu = document.getElementById('context-menu');
+
+  const p = (x, y) => Array.of(x, y);
+  const DEFAULT_GLYPHS = {
+    A: Array.of(Array.of(p(50,10),p(20,90)), Array.of(p(50,10),p(80,90)), Array.of(p(30,60),p(70,60))),
+    B: Array.of(Array.of(p(25,10),p(25,90)), Array.of(p(25,10),p(70,30),p(25,50),p(75,70),p(25,90))),
+    C: Array.of(Array.of(p(75,20),p(30,20),p(20,50),p(30,80),p(75,80))),
+    D: Array.of(Array.of(p(25,10),p(25,90)), Array.of(p(25,10),p(75,50),p(25,90))),
+    E: Array.of(Array.of(p(70,15),p(25,15),p(25,85),p(70,85)), Array.of(p(25,50),p(60,50))),
+    F: Array.of(Array.of(p(70,15),p(25,15),p(25,85)), Array.of(p(25,50),p(60,50))),
+    G: Array.of(Array.of(p(75,25),p(30,15),p(20,50),p(30,85),p(75,75),p(75,50),p(50,50))),
+    H: Array.of(Array.of(p(25,10),p(25,90)), Array.of(p(75,10),p(75,90)), Array.of(p(25,40),p(75,60))),
+    I: Array.of(Array.of(p(50,10),p(50,90)), Array.of(p(35,10),p(65,10)), Array.of(p(35,90),p(65,90))),
+    J: Array.of(Array.of(p(65,15),p(65,75),p(45,90),p(25,75))),
+    K: Array.of(Array.of(p(25,10),p(25,90)), Array.of(p(70,15),p(25,50),p(75,85))),
+    L: Array.of(Array.of(p(25,10),p(25,85),p(75,85))),
+    M: Array.of(Array.of(p(20,90),p(20,15),p(50,55),p(80,15),p(80,90))),
+    N: Array.of(Array.of(p(25,90),p(25,15),p(75,85),p(75,10))),
+    O: Array.of(Array.of(p(50,15),p(80,50),p(50,85),p(20,50),p(50,15))),
+    P: Array.of(Array.of(p(25,90),p(25,10),p(75,30),p(25,55))),
+    Q: Array.of(Array.of(p(50,15),p(80,50),p(50,85),p(20,50),p(50,15)), Array.of(p(55,60),p(85,90))),
+    R: Array.of(Array.of(p(25,90),p(25,10),p(70,30),p(25,50),p(75,90))),
+    S: Array.of(Array.of(p(75,20),p(30,20),p(70,80),p(25,80))),
+    T: Array.of(Array.of(p(50,10),p(50,90)), Array.of(p(20,30),p(50,10),p(80,30))),
+    U: Array.of(Array.of(p(25,15),p(25,75),p(50,90),p(75,75),p(75,15))),
+    V: Array.of(Array.of(p(20,15),p(50,85),p(80,15))),
+    W: Array.of(Array.of(p(15,15),p(32,85),p(50,45),p(68,85),p(85,15))),
+    X: Array.of(Array.of(p(20,15),p(80,85)), Array.of(p(80,15),p(20,85))),
+    Y: Array.of(Array.of(p(20,15),p(50,50),p(80,15)), Array.of(p(50,50),p(50,90))),
+    Z: Array.of(Array.of(p(20,15),p(80,15),p(20,85),p(80,85)))
+  };
+  const BLOCK_DEFS = {
+    TEXT_CONST: { title: 'Text', cat: 'Text & Glyphs', badge: 'STR', inputs: new Array(), outputs: Array.of({ id: 'TXT', type: 'str' }) },
+    GET_STR:    { title: 'Get Text Var', cat: 'Text & Glyphs', badge: 'VAR', inputs: new Array(), outputs: Array.of({ id: 'TXT', type: 'str' }) },
+    SET_STR:    { title: 'Set Text Var', cat: 'Text & Glyphs', badge: 'VAR', inputs: Array.of({ id: 'TXT', type: 'str' }), outputs: Array.of({ id: 'OUT', type: 'str' }) },
+    STR_MATCH:  { title: 'Text Match (==)', cat: 'Text & Glyphs', badge: 'COND', inputs: Array.of({ id: 'A', type: 'str' }, { id: 'B', type: 'str' }), outputs: Array.of({ id: 'TRUE', type: 'bool' }, { id: 'FALSE', type: 'bool' }) },
+    STR_DISP:   { title: 'Text Display', cat: 'Text & Glyphs', badge: 'OUT', inputs: Array.of({ id: 'TXT', type: 'str' }), outputs: new Array() },
+    NUMBER:     { title: 'Number', cat: 'Numbers & Math', badge: 'NUM', inputs: new Array(), outputs: Array.of({ id: 'VAL', type: 'num' }) },
+    GET_NUM:    { title: 'Get Num Var', cat: 'Numbers & Math', badge: 'VAR', inputs: new Array(), outputs: Array.of({ id: 'VAL', type: 'num' }) },
+    SET_NUM:    { title: 'Set Num Var', cat: 'Numbers & Math', badge: 'VAR', inputs: Array.of({ id: 'VAL', type: 'num' }), outputs: Array.of({ id: 'OUT', type: 'num' }) },
+    MATH:       { title: 'Math (+ - × ÷)', cat: 'Numbers & Math', badge: 'MATH', inputs: Array.of({ id: 'A', type: 'num' }, { id: 'B', type: 'num' }), outputs: Array.of({ id: 'RES', type: 'num' }) },
+    COMPARE:    { title: 'Compare (> < =)', cat: 'Numbers & Math', badge: 'COND', inputs: Array.of({ id: 'A', type: 'num' }, { id: 'B', type: 'num' }), outputs: Array.of({ id: 'TRUE', type: 'bool' }, { id: 'FALSE', type: 'bool' }) },
+    NUM_DISP:   { title: 'Number Display', cat: 'Numbers & Math', badge: 'OUT', inputs: Array.of({ id: 'VAL', type: 'num' }), outputs: new Array() },
+        TRI_STRIP:  { title: 'Triangle Strip', cat: 'Numbers & Math', badge: 'SHAPE', inputs: new Array(), outputs: Array.of({ id: 'LEN', type: 'num' }) },
+        IF_VAR:     { title: 'if (bool)', cat: 'Logic & Bool', badge: 'COND', inputs: Array.of({ id: 'IN', type: 'bool' }), outputs: Array.of({ id: 'TRUE', type: 'bool' }, { id: 'FALSE', type: 'bool' }) },
+    SET_VAR:    { title: 'set (bool)', cat: 'Logic & Bool', badge: 'ACT', inputs: Array.of({ id: 'IN', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }) },
+    SWITCH:     { title: 'Switch', cat: 'Logic & Bool', badge: 'IN', inputs: new Array(), outputs: Array.of({ id: 'OUT', type: 'bool' }) },
+    AND:        { title: 'AND Gate', cat: 'Logic & Bool', badge: '2-IN', inputs: Array.of({ id: 'A', type: 'bool' }, { id: 'B', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }) },
+    OR:         { title: 'OR Gate', cat: 'Logic & Bool', badge: '2-IN', inputs: Array.of({ id: 'A', type: 'bool' }, { id: 'B', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }) },
+    NOT:        { title: 'NOT Gate', cat: 'Logic & Bool', badge: '1-IN', inputs: Array.of({ id: 'IN', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }) },
+    XOR:        { title: 'XOR Gate', cat: 'Logic & Bool', badge: '2-IN', inputs: Array.of({ id: 'A', type: 'bool' }, { id: 'B', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }) },
+    OUTPUT:     { title: 'Light', cat: 'Logic & Bool', badge: 'OUT', inputs: Array.of({ id: 'IN', type: 'bool' }), outputs: new Array() }
+  };
+
+  const DEFAULT_THEME = { board: '#1e1e1e', grid: '#333333', gridStyle: 'dots', gridSize: 20, sidebar: '#252526', sheader: '#2d2d2d', node: '#2c2c2c', nheader: '#383838', border: '#3c3c3c' };
+  const PRESETS = {
+    dark: { ...DEFAULT_THEME },
+    blueprint: { board: '#0f2537', grid: '#1e4666', gridStyle: 'lines', gridSize: 24, sidebar: '#122b40', sheader: '#183854', node: '#16344d', nheader: '#1f496d', border: '#2a5d8a' },
+    slate: { board: '#2b303a', grid: '#3f4756', gridStyle: 'dots', gridSize: 22, sidebar: '#21252d', sheader: '#181b21', node: '#323844', nheader: '#3e4656', border: '#4c566a' },
+    pcb: { board: '#0d2818', grid: '#184e2c', gridStyle: 'dots', gridSize: 18, sidebar: '#112218', sheader: '#183022', node: '#163322', nheader: '#1f4730', border: '#2d6a4f' }
+  };
+
+  const defaultGraphs = Array.of({
+    id: 'g1', name: 'SVG Rune Word Demo', camera: { x: 0, y: 0, zoom: 1 },
+    variables: { word: { type: 'str', tokens: Array.of({ ch: 'H', svg: true }, { ch: 'I', svg: true }) }, metal: { type: 'bool', value: true } },
+    nodes: Array.of(
+      { id: 'n1', type: 'GET_STR', varName: 'word', x: 60, y: 90 },
+      { id: 'n2', type: 'TEXT_CONST', tokens: Array.of({ ch: 'H', svg: true }, { ch: 'I', svg: true }), x: 60, y: 200 },
+      { id: 'n3', type: 'STR_MATCH', x: 290, y: 130 },
+      { id: 'n4', type: 'OUTPUT', x: 530, y: 130 },
+      { id: 'n5', type: 'STR_DISP', x: 290, y: 260 }
+    ),
+    connections: Array.of(
+      { fromNode: 'n1', fromPort: 'TXT', toNode: 'n3', toPort: 'A' },
+      { fromNode: 'n2', fromPort: 'TXT', toNode: 'n3', toPort: 'B' },
+      { fromNode: 'n3', fromPort: 'TRUE', toNode: 'n4', toPort: 'IN' },
+      { fromNode: 'n1', fromPort: 'TXT', toNode: 'n5', toPort: 'TXT' }
+    )
+  });
+
+  let state;
+  try { state = JSON.parse(localStorage.getItem('nodeEditorInlineSVG_V8')); } catch (e) { state = null; }
+  if (!state || !state.graphs || !state.graphs.length) {
+    state = { activeGraphId: 'g1', theme: { ...DEFAULT_THEME }, glyphs: JSON.parse(JSON.stringify(DEFAULT_GLYPHS)), graphs: defaultGraphs };
+  }
+  if (!state.theme) state.theme = { ...DEFAULT_THEME };
+  if (!state.glyphs) state.glyphs = JSON.parse(JSON.stringify(DEFAULT_GLYPHS));
+
+  let activeDragNode = null, dragOffset = { x: 0, y: 0 }, isPanning = false, panStart = { x: 0, y: 0 }, wiringFrom = null, tempWire = null, contextTargetNode = null;
+  function getActiveGraph() { const g = state.graphs.find(g => g.id === state.activeGraphId) || state.graphs.at(0); if (!g.variables) g.variables = {}; return g; }
+  function saveState() { localStorage.setItem('nodeEditorInlineSVG_V8', JSON.stringify(state)); }
+  function buildInlineSvgElement(letter) {
+    const strokes = state.glyphs[letter.toUpperCase()] || new Array();
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.classList.add('inline-glyph');
+    strokes.forEach(pts => {
+      if (pts.length < 2) return;
+      const poly = document.createElementNS(SVG_NS, 'polyline');
+      poly.setAttribute('points', pts.map(pt => `${pt.at(0)},${pt.at(1)}`).join(' '));
+      svg.appendChild(poly);
+    });
+    return svg;
+  }
+
+  function renderTokensIntoContainer(container, tokens) {
+    container.innerHTML = '';
+    (tokens || new Array()).forEach(tok => {
+      if (tok.svg && /^[A-Z]$/i.test(tok.ch)) {
+        container.appendChild(buildInlineSvgElement(tok.ch.toUpperCase()));
+      } else {
+        const span = document.createElement('span');
+        span.textContent = tok.ch === ' ' ? '\u00A0' : tok.ch;
+        container.appendChild(span);
+      }
+    });
+  }
+
+  function tokensEqual(a, b) {
+    const t1 = a || new Array(), t2 = b || new Array();
+    if (t1.length !== t2.length) return false;
+    return t1.every((tok, i) => tok.ch === t2.at(i).ch && Boolean(tok.svg) === Boolean(t2.at(i).svg));
+  }
+
+  function createSvgTextBox(getTokens, setTokens, placeholder = 'Type (Alt=SVG)') {
+    const box = document.createElement('div');
+    box.className = 'svg-text-box';
+    box.tabIndex = 0;
+    box.dataset.placeholder = placeholder;
+    renderTokensIntoContainer(box, getTokens());
+
+    box.addEventListener('mousedown', e => e.stopPropagation());
+    box.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.altKey) box.classList.add('alt-active');
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        const next = Array.from(getTokens() || new Array());
+        next.pop();
+        setTokens(next);
+        renderTokensIntoContainer(box, next);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const isLetter = /^[a-zA-Z]$/.test(e.key);
+        const useSvg = e.altKey && isLetter;
+        const ch = useSvg ? e.key.toUpperCase() : e.key;
+        const next = Array.from(getTokens() || new Array()).concat({ ch, svg: useSvg });
+        setTokens(next);
+        renderTokensIntoContainer(box, next);
+      }
+    });
+    box.addEventListener('keyup', e => { if (!e.altKey) box.classList.remove('alt-active'); });
+    box.addEventListener('blur', () => box.classList.remove('alt-active'));
+    return box;
+  }
+
+  let editingLetter = 'A', currentStroke = new Array();
+  document.getElementById('open-glyphs-btn').onclick = () => {
+    document.getElementById('glyph-modal').style.display = 'flex';
+    renderLetterGrid();
+    renderGlyphCanvas();
+  };
+  document.getElementById('close-glyphs-btn').onclick = () => {
+    document.getElementById('glyph-modal').style.display = 'none';
+    renderVariables();
+    loadActiveGraph();
+  };
+
+  function renderLetterGrid() {
+    const grid = document.getElementById('letter-grid');
+    grid.innerHTML = '';
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach(ch => {
+      const btn = document.createElement('button');
+      btn.className = `letter-btn ${ch === editingLetter ? 'active' : ''}`;
+      btn.innerHTML = `<span>${ch}</span>`;
+      btn.appendChild(buildInlineSvgElement(ch));
+      btn.onclick = () => {
+        editingLetter = ch;
+        currentStroke = new Array();
+        document.getElementById('editing-letter-label').textContent = ch;
+        renderLetterGrid();
+        renderGlyphCanvas();
+      };
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderGlyphCanvas() {
+    const svg = document.getElementById('glyph-canvas');
+    svg.innerHTML = '';
+    for (let i = 10; i <= 90; i += 10) {
+      for (let j = 10; j <= 90; j += 10) {
+        const dot = document.createElementNS(SVG_NS, 'circle');
+        dot.setAttribute('cx', i); dot.setAttribute('cy', j); dot.setAttribute('r', 1.2); dot.setAttribute('fill', '#444');
+        svg.appendChild(dot);
+      }
+    }
+    (state.glyphs[editingLetter] || new Array()).forEach(pts => {
+      if (pts.length >= 2) {
+        const poly = document.createElementNS(SVG_NS, 'polyline');
+        poly.setAttribute('points', pts.map(pt => `${pt.at(0)},${pt.at(1)}`).join(' '));
+        poly.setAttribute('fill', 'none'); poly.setAttribute('stroke', '#c084fc');
+        poly.setAttribute('stroke-width', '5'); poly.setAttribute('stroke-linecap', 'round'); poly.setAttribute('stroke-linejoin', 'round');
+        svg.appendChild(poly);
+      }
+      pts.forEach(pt => {
+        const c = document.createElementNS(SVG_NS, 'circle');
+        c.setAttribute('cx', pt.at(0)); c.setAttribute('cy', pt.at(1)); c.setAttribute('r', 2.5); c.setAttribute('fill', '#38bdf8');
+        svg.appendChild(c);
+      });
+    });
+  }
+
+  document.getElementById('glyph-canvas').onclick = e => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(90, Math.max(10, Math.round((((e.clientX - rect.left) / rect.width) * 100) / 10) * 10));
+    const y = Math.min(90, Math.max(10, Math.round((((e.clientY - rect.top) / rect.height) * 100) / 10) * 10));
+    if (!state.glyphs[editingLetter]) state.glyphs[editingLetter] = new Array();
+    if (currentStroke.length === 0) {
+      currentStroke = Array.of(Array.of(x, y));
+      state.glyphs[editingLetter].push(currentStroke);
+    } else {
+      currentStroke.push(Array.of(x, y));
+    }
+    saveState(); renderGlyphCanvas(); renderLetterGrid();
+  };
+  document.getElementById('glyph-new-stroke').onclick = () => { currentStroke = new Array(); };
+  document.getElementById('glyph-undo').onclick = () => {
+    const s = state.glyphs[editingLetter];
+    if (s && s.length) {
+      const l = s.at(-1); l.pop();
+      if (l.length === 0) { s.pop(); currentStroke = new Array(); }
+      saveState(); renderGlyphCanvas(); renderLetterGrid();
+    }
+  };
+  document.getElementById('glyph-clear').onclick = () => {
+    state.glyphs[editingLetter] = new Array(); currentStroke = new Array();
+    saveState(); renderGlyphCanvas(); renderLetterGrid();
+  };
+
+  function applyTheme() {
+    const t = state.theme, r = document.documentElement.style;
+    r.setProperty('--board-bg', t.board);
+    r.setProperty('--grid-color', t.grid);
+    r.setProperty('--sidebar-bg', t.sidebar);
+    r.setProperty('--sidebar-header-bg', t.sheader);
+    r.setProperty('--node-bg', t.node);
+    r.setProperty('--node-header-bg', t.nheader);
+    r.setProperty('--sidebar-border', t.border);
+    r.setProperty('--node-border', t.border);
+
+    document.getElementById('col-board').value = t.board;
+    document.getElementById('col-grid').value = t.grid;
+    document.getElementById('grid-style').value = t.gridStyle;
+    document.getElementById('grid-size').value = t.gridSize;
+    document.getElementById('col-sidebar').value = t.sidebar;
+    document.getElementById('col-sheader').value = t.sheader;
+    document.getElementById('col-node').value = t.node;
+    document.getElementById('col-nheader').value = t.nheader;
+    document.getElementById('col-border').value = t.border;
+    updateTransform();
+  }
+
+  Array.of(
+    Array.of('col-board','board'), Array.of('col-grid','grid'),
+    Array.of('col-sidebar','sidebar'), Array.of('col-sheader','sheader'),
+    Array.of('col-node','node'), Array.of('col-nheader','nheader'),
+    Array.of('col-border','border')
+  ).forEach(pair => {
+    document.getElementById(pair.at(0)).addEventListener('input', e => {
+      state.theme[pair.at(1)] = e.target.value;
+      saveState();
+      applyTheme();
+    });
+  });
+
+  document.getElementById('grid-style').addEventListener('change', e => {
+    state.theme.gridStyle = e.target.value; saveState(); applyTheme();
+  });
+  document.getElementById('grid-size').addEventListener('input', e => {
+    state.theme.gridSize = Number(e.target.value); saveState(); applyTheme();
+  });
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.onclick = () => { state.theme = { ...PRESETS[btn.dataset.preset] }; saveState(); applyTheme(); };
+  });
+
+  function renderVariables() {
+    const graph = getActiveGraph(), list = document.getElementById('var-list');
+    list.innerHTML = '';
+    Object.entries(graph.variables).forEach(([name, vObj]) => {
+      const row = document.createElement('div');
+      row.className = 'var-item';
+      const label = document.createElement('span');
+      label.className = 'var-name';
+      label.textContent = name;
+      row.appendChild(label);
+
+      if (vObj.type === 'str') {
+        row.appendChild(createSvgTextBox(() => vObj.tokens || new Array(), next => {
+          vObj.tokens = next; saveState(); evaluateGraph();
+        }));
+      } else if (vObj.type === 'num') {
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.className = 'var-num-input'; inp.value = vObj.value;
+        inp.oninput = () => { vObj.value = Number(inp.value) || 0; saveState(); evaluateGraph(); };
+        row.appendChild(inp);
+      } else {
+        const btn = document.createElement('button');
+        btn.className = `var-toggle ${vObj.value ? 'true' : ''}`;
+        btn.textContent = vObj.value ? 'TRUE' : 'FALSE';
+        btn.onclick = () => { vObj.value = !vObj.value; saveState(); renderVariables(); evaluateGraph(); };
+        row.appendChild(btn);
+      }
+
+      const del = document.createElement('button');
+      del.className = 'icon-btn del';
+      del.textContent = '✕';
+      del.onclick = () => { delete graph.variables[name]; saveState(); renderVariables(); loadActiveGraph(); };
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  document.getElementById('add-var-btn').onclick = () => {
+    const inp = document.getElementById('new-var-input');
+    const type = document.getElementById('new-var-type').value;
+    const name = inp.value.trim().replace(/[^a-zA-Z0-9_$]/g, '');
+    if (!name) return;
+    getActiveGraph().variables[name] = type === 'str'
+      ? { type: 'str', tokens: new Array() }
+      : { type, value: type === 'num' ? 0 : false };
+    inp.value = ''; saveState(); renderVariables(); loadActiveGraph();
+  };
+  function evaluateGraph() {
+    const graph = getActiveGraph();
+    let varDirty = false;
+    graph.nodes.forEach(n => { if (!n.outValues) n.outValues = {}; });
+
+    for (let pass = 0; pass < graph.nodes.length + 2; pass++) {
+      graph.nodes.forEach(node => {
+        const getIn = (pid, fb) => {
+          const c = graph.connections.find(c => c.toNode === node.id && c.toPort === pid);
+          if (!c) return fb;
+          const s = graph.nodes.find(n => n.id === c.fromNode);
+          return s && s.outValues ? s.outValues[c.fromPort] : fb;
+        };
+
+        switch (node.type) {
+          case 'TEXT_CONST': node.outValues.TXT = node.tokens || new Array(); break;
+          case 'GET_STR': {
+            const v = graph.variables[node.varName];
+            node.outValues.TXT = v && v.type === 'str' ? (v.tokens || new Array()) : new Array();
+            break;
+          }
+          case 'SET_STR': {
+            const val = getIn('TXT', new Array());
+            node.outValues.OUT = val;
+            if (node.varName && graph.variables[node.varName]?.type === 'str' && !tokensEqual(graph.variables[node.varName].tokens, val)) {
+              graph.variables[node.varName].tokens = JSON.parse(JSON.stringify(val));
+              varDirty = true;
+            }
+            break;
+          }
+          case 'STR_MATCH': {
+            const eq = tokensEqual(getIn('A', new Array()), getIn('B', new Array()));
+            node.outValues.TRUE = eq; node.outValues.FALSE = !eq;
+            break;
+          }
+          case 'STR_DISP': node.displayTokens = getIn('TXT', new Array()); break;
+          case 'NUMBER': node.outValues.VAL = Number(node.numValue) || 0; break;
+          case 'GET_NUM': {
+            const v = graph.variables[node.varName];
+            node.outValues.VAL = v && v.type === 'num' ? Number(v.value) : 0;
+            break;
+          }
+          case 'SET_NUM': {
+            const val = Number(getIn('VAL', 0));
+            node.outValues.OUT = val;
+            if (node.varName && graph.variables[node.varName]?.type === 'num' && graph.variables[node.varName].value !== val) {
+              graph.variables[node.varName].value = val; varDirty = true;
+            }
+            break;
+          }
+          case 'MATH': {
+            const a = Number(getIn('A', 0)), b = Number(getIn('B', 0)), op = node.op || '+';
+            node.outValues.RES = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : (b !== 0 ? a / b : 0);
+            break;
+          }
+          case 'COMPARE': {
+            const a = Number(getIn('A', 0)), b = Number(getIn('B', 0)), op = node.op || '>';
+            const res = op === '>' ? a > b : op === '<' ? a < b : op === '>=' ? a >= b : op === '<=' ? a <= b : a === b;
+            node.outValues.TRUE = res; node.outValues.FALSE = !res;
+            break;
+          }
+          case 'NUM_DISP': node.displayVal = Number(getIn('VAL', 0)); break;
+                    case 'TRI_STRIP': {
+            const val = Number(node.numValue) || 0;
+            const count = runActive ? Math.max(0, Math.min(40, Math.round(val))) : 0;
+            node.triCount = count;
+            node.outValues.LEN = count;
+            break;
+          }
+          case 'SWITCH': node.outValues.OUT = Boolean(node.state); break;
+                  case 'IF_VAR': {
+            const v = graph.variables[node.varName], cond = Boolean(v && v.value);
+            const hasWire = graph.connections.some(c => c.toNode === node.id && c.toPort === 'IN');
+            const gateOpen = hasWire ? Boolean(getIn('IN', false)) : !Boolean(node.gated);
+            node.outValues.TRUE = gateOpen && cond;
+            node.outValues.FALSE = gateOpen && !cond;
+            break;
+          }
+          case 'SET_VAR': {
+            const hasWire = graph.connections.some(c => c.toNode === node.id && c.toPort === 'IN');
+            const val = hasWire ? Boolean(getIn('IN', false)) : Boolean(node.state);
+            node.outValues.OUT = val;
+            if (node.varName && graph.variables[node.varName]?.type === 'bool' && graph.variables[node.varName].value !== val) {
+              graph.variables[node.varName].value = val;
+              varDirty = true;
+            }
+            break;
+          }
+          case 'AND': node.outValues.OUT = Boolean(getIn('A', false)) && Boolean(getIn('B', false)); break;
+          case 'OR':  node.outValues.OUT = Boolean(getIn('A', false)) || Boolean(getIn('B', false)); break;
+          case 'XOR': node.outValues.OUT = Boolean(getIn('A', false)) !== Boolean(getIn('B', false)); break;
+          case 'NOT': node.outValues.OUT = !Boolean(getIn('IN', false)); break;
+          case 'OUTPUT': node.state = Boolean(getIn('IN', false)); break;
+        }
+      });
+    }
+    if (varDirty) { saveState(); renderVariables(); }
+    updateVisuals();
+    renderWires();
+  }
+
+  function updateVisuals() {
+    const graph = getActiveGraph();
+    graph.nodes.forEach(node => {
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+      el.querySelectorAll('.port.out').forEach(portEl => {
+        if (portEl.dataset.ptype === 'bool') portEl.classList.toggle('on', Boolean(node.outValues?.[portEl.dataset.port]));
+      });
+      el.querySelectorAll('.port.in').forEach(portEl => {
+        const c = graph.connections.find(c => c.toNode === node.id && c.toPort === portEl.dataset.port);
+        const s = c ? graph.nodes.find(n => n.id === c.fromNode) : null;
+        if (portEl.dataset.ptype === 'bool') portEl.classList.toggle('on', Boolean(s?.outValues?.[c.fromPort]));
+      });
+      const sw = el.querySelector('.switch-btn');
+      if (sw) { sw.classList.toggle('on', Boolean(node.state)); sw.textContent = node.state ? 'ON (1)' : 'OFF (0)'; }
+      const lamp = el.querySelector('.lamp');
+      if (lamp) lamp.classList.toggle('on', Boolean(node.state));
+      const disp = el.querySelector('.num-readout');
+      if (disp) disp.textContent = Number.isInteger(node.displayVal) ? node.displayVal : (node.displayVal || 0).toFixed(2);
+      const strDisp = el.querySelector('.big-display-box');
+      if (strDisp) renderTokensIntoContainer(strDisp, node.displayTokens || new Array());
+           const triBox = el.querySelector('.tri-strip-box');
+      if (triBox) {
+        const isGatedOff = Boolean(node.gated) && (node.triCount === 0) && ((Number(node.numValue) || 0) > 0);
+        const count = isGatedOff ? Math.max(0, Math.min(40, Math.round(Number(node.numValue) || 0))) : (node.triCount || 0);
+        const w = 14, h = 20;
+        const totalW = count === 0 ? 24 : (count + 1) * (w / 2);
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('width', totalW);
+        svg.setAttribute('height', h);
+        svg.setAttribute('viewBox', `0 0 ${totalW} ${h}`);
+        for (let i = 0; i < count; i++) {
+          const x = i * (w / 2);
+          const poly = document.createElementNS(SVG_NS, 'polygon');
+          const pts = (i % 2 === 0)
+            ? `${x},${h} ${x + w / 2},0 ${x + w},${h}`
+            : `${x},0 ${x + w},0 ${x + w / 2},${h}`;
+          poly.setAttribute('points', pts);
+          if (isGatedOff) {
+            poly.style.fill = 'rgba(255, 255, 255, 0.04)';
+            poly.style.stroke = '#555';
+            poly.style.strokeDasharray = '2,2';
+          }
+          svg.appendChild(poly);
+        }
+        triBox.innerHTML = '';
+        triBox.appendChild(svg);
+      }
+    });
+  }
+  function renderPalette() {
+    const pal = document.getElementById('gate-palette');
+    pal.innerHTML = '';
+    Array.of('Text & Glyphs', 'Numbers & Math', 'Logic & Bool').forEach(cat => {
+      const sec = document.createElement('div');
+      sec.className = 'palette-section';
+      sec.textContent = cat;
+      pal.appendChild(sec);
+      Object.entries(BLOCK_DEFS).filter(([, d]) => d.cat === cat).forEach(([key, def]) => {
+        const item = document.createElement('div');
+        item.className = 'palette-item';
+        item.draggable = true;
+        item.innerHTML = `<span class="palette-title">${def.title}</span><span class="palette-badge">${def.badge}</span>`;
+        item.ondragstart = e => e.dataTransfer.setData('text/plain', key);
+        item.onclick = () => {
+          const r = viewport.getBoundingClientRect();
+          const c = screenToWorld(r.left + r.width / 2 - 80, r.top + r.height / 2 - 30);
+          spawnNode(key, c.x, c.y);
+        };
+        pal.appendChild(item);
+      });
+    });
+  }
+
+  viewport.ondragover = e => e.preventDefault();
+  viewport.ondrop = e => {
+    e.preventDefault();
+    const key = e.dataTransfer.getData('text/plain');
+    if (BLOCK_DEFS[key]) {
+      const pos = screenToWorld(e.clientX, e.clientY);
+      spawnNode(key, pos.x - 80, pos.y - 20);
+    }
+  };
+
+  function spawnNode(type, x, y) {
+    const graph = getActiveGraph();
+    const node = {
+      id: 'n_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      type, x: Math.round(x), y: Math.round(y),
+      state: false, numValue: type === 'TRI_STRIP' ? 4 : 0, tokens: new Array()
+    };
+    if (type === 'MATH') node.op = '+';
+    if (type === 'COMPARE') node.op = '>';
+    if (type === 'IF_VAR' || type === 'SET_VAR') node.varName = Object.keys(graph.variables).find(k => graph.variables[k].type === 'bool') || '';
+    if (type === 'GET_NUM' || type === 'SET_NUM') node.varName = Object.keys(graph.variables).find(k => graph.variables[k].type === 'num') || '';
+    if (type === 'GET_STR' || type === 'SET_STR') node.varName = Object.keys(graph.variables).find(k => graph.variables[k].type === 'str') || '';
+    graph.nodes.push(node);
+    saveState();
+    loadActiveGraph();
+  }
+
+  function renderSidebar() {
+    const list = document.getElementById('graph-list');
+    list.innerHTML = '';
+    state.graphs.forEach(g => {
+      const item = document.createElement('div');
+      item.className = `graph-item ${g.id === state.activeGraphId ? 'active' : ''}`;
+      item.innerHTML = `<span>${g.name}</span><div><button class="icon-btn ren">✎</button><button class="icon-btn del">✕</button></div>`;
+      item.querySelector('.ren').onclick = e => {
+        e.stopPropagation();
+        const n = prompt('Rename:', g.name);
+        if (n?.trim()) { g.name = n.trim(); saveState(); renderSidebar(); }
+      };
+      item.querySelector('.del').onclick = e => {
+        e.stopPropagation();
+        if (state.graphs.length <= 1) return alert('Keep at least one graph.');
+        state.graphs = state.graphs.filter(x => x.id !== g.id);
+        if (state.activeGraphId === g.id) state.activeGraphId = state.graphs.at(0).id;
+        saveState(); renderSidebar(); renderVariables(); loadActiveGraph();
+      };
+      item.onclick = () => {
+        state.activeGraphId = g.id;
+        saveState(); renderSidebar(); renderVariables(); loadActiveGraph();
+      };
+      list.appendChild(item);
+    });
+  }
+
+  document.getElementById('new-graph-btn').onclick = () => {
+    const id = 'g_' + Date.now();
+    state.graphs.push({ id, name: `Circuit ${state.graphs.length + 1}`, camera: { x: 0, y: 0, zoom: 1 }, variables: {}, nodes: new Array(), connections: new Array() });
+    state.activeGraphId = id;
+    saveState(); renderSidebar(); renderVariables(); loadActiveGraph();
+  };
+
+  document.getElementById('export-btn').onclick = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'inline-svg-node-circuits.json';
+    a.click();
+  };
+  document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
+  document.getElementById('import-file').onchange = e => {
+    const file = e.target.files.item(0);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        if (parsed.graphs?.length) { state = parsed; saveState(); applyTheme(); renderSidebar(); renderVariables(); loadActiveGraph(); }
+      } catch { alert('Invalid JSON'); }
+    };
+    reader.readAsText(file);
+  };
+
+  function screenToWorld(cx, cy) {
+    const r = viewport.getBoundingClientRect(), c = getActiveGraph().camera;
+    return { x: (cx - r.left - c.x) / c.zoom, y: (cy - r.top - c.y) / c.zoom };
+  }
+  function getPortCenter(el) {
+    const r = el.getBoundingClientRect();
+    return screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
+  }
+  function bezier(p1, p2) {
+    const dx = Math.abs(p2.x - p1.x) * 0.5;
+    return `M ${p1.x} ${p1.y} C ${p1.x + dx} ${p1.y}, ${p2.x - dx} ${p2.y}, ${p2.x} ${p2.y}`;
+  }
+
+  function updateTransform() {
+    const cam = getActiveGraph().camera, t = state.theme, sz = t.gridSize * cam.zoom;
+    world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.zoom})`;
+    viewport.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+    viewport.style.backgroundSize = `${sz}px ${sz}px`;
+    if (t.gridStyle === 'dots') viewport.style.backgroundImage = `radial-gradient(${t.grid} 1.5px, transparent 1.5px)`;
+    else if (t.gridStyle === 'lines') viewport.style.backgroundImage = `linear-gradient(to right, ${t.grid} 1px, transparent 1px), linear-gradient(to bottom, ${t.grid} 1px, transparent 1px)`;
+    else viewport.style.backgroundImage = 'none';
+  }
+
+  function renderWires() {
+    const graph = getActiveGraph();
+    wiresSvg.innerHTML = '';
+    graph.connections.forEach(c => {
+      const f = document.querySelector(`.port.out[data-node="${c.fromNode}"][data-port="${c.fromPort}"]`);
+      const t = document.querySelector(`.port.in[data-node="${c.toNode}"][data-port="${c.toPort}"]`);
+      if (f && t) {
+        const src = graph.nodes.find(n => n.id === c.fromNode);
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', bezier(getPortCenter(f), getPortCenter(t)));
+        if (f.dataset.ptype === 'num') path.classList.add('num-wire');
+        else if (f.dataset.ptype === 'str') path.classList.add('str-wire');
+        else if (src?.outValues?.[c.fromPort]) path.classList.add('active-wire');
+        wiresSvg.appendChild(path);
+      }
+    });
+    if (tempWire) wiresSvg.appendChild(tempWire);
+  }
+  function loadActiveGraph() {
+    const graph = getActiveGraph();
+    world.querySelectorAll('.node').forEach(n => n.remove());
+
+    graph.nodes.forEach(node => {
+      const def = BLOCK_DEFS[node.type];
+      if (!def) return;
+
+      const inputs = Array.from(def.inputs);
+      if (node.type === 'IF_VAR' && node.gated) inputs.unshift({ id: 'IN', type: 'bool' });
+
+      const el = document.createElement('div');
+      el.className = `node ${node.gated ? 'gated-node' : ''}`;
+      el.dataset.id = node.id;
+      el.style.left = node.x + 'px';
+      el.style.top = node.y + 'px';
+
+      const pClass = t => t === 'num' ? 'num-port' : t === 'str' ? 'str-port' : '';
+      const inHtml = inputs.map(pt => `<div class="port-row"><div class="port in ${pClass(pt.type)}" data-node="${node.id}" data-type="in" data-port="${pt.id}" data-ptype="${pt.type}"></div><span>${pt.id}</span></div>`).join('');
+      const outHtml = def.outputs.map(pt => `<div class="port-row out"><span>${pt.id}</span><div class="port out ${pClass(pt.type)}" data-node="${node.id}" data-type="out" data-port="${pt.id}" data-ptype="${pt.type}"></div></div>`).join('');
+
+      let midHtml = '';
+      if (node.type === 'NUMBER') {
+        midHtml = `<input type="number" class="node-input" value="${node.numValue ?? 0}" />`;
+      } else if (node.type === 'NUM_DISP') {
+        midHtml = `<div class="num-readout">0</div>`;
+      } else if (node.type === 'STR_DISP') {
+        midHtml = `<div class="big-display-box"></div>`;
+      } else if (node.type === 'TRI_STRIP') {
+        midHtml = `<input type="number" class="node-input" value="${node.numValue ?? 4}" min="0" max="40" /><div class="tri-strip-box"></div>`;
+      } else if (node.type === 'SWITCH') {
+        midHtml = `<button class="switch-btn">OFF (0)</button>`;
+      } else if (node.type === 'OUTPUT') {
+        midHtml = `<div class="lamp"></div>`;
+      } else if (node.type === 'MATH' || node.type === 'COMPARE') {
+        const ops = node.type === 'MATH' ? Array.of('+','-','*','/') : Array.of('>','<','>=','<=','==');
+        midHtml = `<select class="node-select">${ops.map(o => `<option value="${o}" ${o===node.op?'selected':''}>${o}</option>`).join('')}</select>`;
+      } else if (Array.of('IF_VAR','SET_VAR','GET_NUM','SET_NUM','GET_STR','SET_STR').includes(node.type)) {
+        const req = (node.type === 'GET_NUM' || node.type === 'SET_NUM') ? 'num' : (node.type === 'GET_STR' || node.type === 'SET_STR') ? 'str' : 'bool';
+        const match = Object.keys(graph.variables).filter(k => graph.variables[k].type === req);
+        if (!match.includes(node.varName)) node.varName = match.at(0) || '';
+        midHtml = match.length
+          ? `<select class="node-select">${match.map(v => `<option value="${v}" ${v===node.varName?'selected':''}>${v}</option>`).join('')}</select>`
+          : `<span style="font-size:10px;color:#888;">No ${req} vars</span>`;
+      }
+
+      el.innerHTML = `<div class="node-header"><span>${def.title} ${node.gated?'<span class="gated-badge">GATED</span>':''}</span><button class="node-del">✕</button></div><div class="node-body"><div class="ports-col">${inHtml}</div><div class="node-controls">${midHtml}</div><div class="ports-col">${outHtml}</div></div>`;
+
+      if (node.type === 'TEXT_CONST') {
+        el.querySelector('.node-controls').appendChild(createSvgTextBox(() => node.tokens || new Array(), next => { node.tokens = next; saveState(); evaluateGraph(); }));
+      }
+      if (node.type === 'IF_VAR') {
+        el.oncontextmenu = e => {
+          e.preventDefault(); e.stopPropagation();
+          contextTargetNode = node;
+          ctxMenu.style.display = 'block';
+          ctxMenu.style.left = e.clientX + 'px';
+          ctxMenu.style.top = e.clientY + 'px';
+        };
+      }
+
+      el.querySelectorAll('input, select').forEach(i => i.onmousedown = e => e.stopPropagation());
+      const numInp = el.querySelector('.node-input');
+      if (numInp) numInp.oninput = () => { node.numValue = Number(numInp.value) || 0; saveState(); evaluateGraph(); };
+
+      const sel = el.querySelector('.node-select');
+      if (sel) sel.onchange = () => {
+        if (node.type === 'MATH' || node.type === 'COMPARE') node.op = sel.value;
+        else node.varName = sel.value;
+        saveState(); evaluateGraph();
+      };
+
+      const sw = el.querySelector('.switch-btn');
+      if (sw) sw.onclick = e => { e.stopPropagation(); node.state = !node.state; saveState(); evaluateGraph(); };
+
+      el.querySelector('.node-del').onclick = e => {
+        e.stopPropagation();
+        graph.nodes = graph.nodes.filter(n => n.id !== node.id);
+        graph.connections = graph.connections.filter(c => c.fromNode !== node.id && c.toNode !== node.id);
+        saveState(); loadActiveGraph();
+      };
+
+      el.querySelector('.node-header').onmousedown = e => {
+        if (e.target.classList.contains('node-del')) return;
+        e.stopPropagation();
+        activeDragNode = { data: node, el };
+        const wm = screenToWorld(e.clientX, e.clientY);
+        dragOffset = { x: wm.x - node.x, y: wm.y - node.y };
+      };
+
+      el.querySelectorAll('.port').forEach(port => {
+        port.onmousedown = e => {
+          e.stopPropagation();
+          if (port.dataset.type === 'out') {
+            wiringFrom = port;
+            tempWire = document.createElementNS(SVG_NS, 'path');
+            tempWire.style.strokeDasharray = '5,5';
+            if (port.dataset.ptype === 'num') tempWire.classList.add('num-wire');
+            if (port.dataset.ptype === 'str') tempWire.classList.add('str-wire');
+            wiresSvg.appendChild(tempWire);
+          } else {
+            graph.connections = graph.connections.filter(c => !(c.toNode === port.dataset.node && c.toPort === port.dataset.port));
+            saveState(); evaluateGraph();
+          }
+        };
+        port.onmouseup = e => {
+          e.stopPropagation();
+          if (wiringFrom && port.dataset.type === 'in' && wiringFrom.dataset.node !== port.dataset.node && wiringFrom.dataset.ptype === port.dataset.ptype) {
+            graph.connections = graph.connections.filter(c => !(c.toNode === port.dataset.node && c.toPort === port.dataset.port));
+            graph.connections.push({ fromNode: wiringFrom.dataset.node, fromPort: wiringFrom.dataset.port, toNode: port.dataset.node, toPort: port.dataset.port });
+            saveState();
+          }
+          wiringFrom = null; tempWire = null; evaluateGraph();
+        };
+      });
+
+      world.appendChild(el);
+    });
+
+    updateTransform();
+    evaluateGraph();
+  }
+
+  document.getElementById('ctx-toggle-gated').onclick = () => {
+    if (contextTargetNode) {
+      contextTargetNode.gated = !contextTargetNode.gated;
+      if (!contextTargetNode.gated) {
+        const g = getActiveGraph();
+        g.connections = g.connections.filter(c => !(c.toNode === contextTargetNode.id && c.toPort === 'IN'));
+      }
+      saveState(); loadActiveGraph();
+    }
+    ctxMenu.style.display = 'none';
+  };
+  window.addEventListener('click', () => ctxMenu.style.display = 'none');
+
+  viewport.onmousedown = e => {
+    const cam = getActiveGraph().camera;
+    isPanning = true;
+    panStart = { x: e.clientX - cam.x, y: e.clientY - cam.y };
+  };
+  window.onmousemove = e => {
+    const cam = getActiveGraph().camera;
+    if (isPanning) {
+      cam.x = e.clientX - panStart.x;
+      cam.y = e.clientY - panStart.y;
+      updateTransform();
+    } else if (activeDragNode) {
+      const wm = screenToWorld(e.clientX, e.clientY);
+      activeDragNode.data.x = wm.x - dragOffset.x;
+      activeDragNode.data.y = wm.y - dragOffset.y;
+      activeDragNode.el.style.left = activeDragNode.data.x + 'px';
+      activeDragNode.el.style.top = activeDragNode.data.y + 'px';
+      renderWires();
+    } else if (wiringFrom && tempWire) {
+      tempWire.setAttribute('d', bezier(getPortCenter(wiringFrom), screenToWorld(e.clientX, e.clientY)));
+    }
+  };
+  window.onmouseup = () => {
+    if (isPanning || activeDragNode) saveState();
+    isPanning = false;
+    activeDragNode = null;
+    if (wiringFrom) { wiringFrom = null; tempWire = null; renderWires(); }
+  };
+  viewport.onwheel = e => {
+    e.preventDefault();
+    const r = viewport.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const my = e.clientY - r.top;
+    const cam = getActiveGraph().camera;
+    const z = Math.min(Math.max(cam.zoom * (e.deltaY < 0 ? 1.1 : 0.9), 0.25), 2.5);
+    cam.x = mx - (mx - cam.x) * (z / cam.zoom);
+    cam.y = my - (my - cam.y) * (z / cam.zoom);
+    cam.zoom = z;
+    updateTransform();
+    saveState();
+  };
+
+  applyTheme();
+  renderSidebar();
+  renderVariables();
+  renderPalette();
+  loadActiveGraph();
+</script>
+<script>
+(function() {
+  const TARGET_TYPES = new Set([
+    'TEXT_CONST', 'GET_STR', 'SET_STR', 'STR_MATCH', 'STR_DISP',
+    'NUMBER', 'GET_NUM', 'SET_NUM', 'MATH', 'COMPARE', 'NUM_DISP', 'TRI_STRIP'
+  ]);
+
+  const ctxItem = document.getElementById('ctx-toggle-gated');
+  if (ctxItem) {
+    ctxItem.textContent = 'Toggle: Start of Circuit / Input-Gated (RUN)';
+  }
+
+  evaluateGraph = function() {
+    const graph = getActiveGraph();
+    let varDirty = false;
+    graph.nodes.forEach(n => {
+      if (!n.outValues) n.outValues = {};
+      if (n.numA === undefined) n.numA = 0;
+      if (n.numB === undefined) n.numB = 0;
+      if (!n.strA) n.strA = new Array();
+      if (!n.strB) n.strB = new Array();
+    });
+
+    for (let pass = 0; pass < graph.nodes.length + 2; pass++) {
+      graph.nodes.forEach(node => {
+        const hasConn = (pid) => graph.connections.some(c => c.toNode === node.id && c.toPort === pid);
+        const getIn = (pid, fb) => {
+          const c = graph.connections.find(c => c.toNode === node.id && c.toPort === pid);
+          if (!c) return fb;
+          const s = graph.nodes.find(n => n.id === c.fromNode);
+          return s && s.outValues ? s.outValues[c.fromPort] : fb;
+        };
+
+        const isGated = TARGET_TYPES.has(node.type) && Boolean(node.gated);
+        const runActive = !isGated || Boolean(getIn('RUN', false));
+
+        switch (node.type) {
+          case 'TEXT_CONST':
+            node.outValues.TXT = runActive ? (node.tokens || new Array()) : new Array();
+            break;
+          case 'GET_STR': {
+            const v = graph.variables[node.varName];
+            const val = v && v.type === 'str' ? (v.tokens || new Array()) : new Array();
+            node.outValues.TXT = runActive ? val : new Array();
+            break;
+          }
+          case 'SET_STR': {
+            const val = hasConn('TXT') ? getIn('TXT', new Array()) : (node.strA || new Array());
+            node.outValues.OUT = runActive ? val : new Array();
+            if (runActive && node.varName && graph.variables[node.varName]?.type === 'str' && !tokensEqual(graph.variables[node.varName].tokens, val)) {
+              graph.variables[node.varName].tokens = JSON.parse(JSON.stringify(val));
+              varDirty = true;
+            }
+            break;
+          }
+          case 'STR_MATCH': {
+            const a = hasConn('A') ? getIn('A', new Array()) : (node.strA || new Array());
+            const b = hasConn('B') ? getIn('B', new Array()) : (node.strB || new Array());
+            const eq = tokensEqual(a, b);
+            node.outValues.TRUE = runActive && eq;
+            node.outValues.FALSE = runActive && !eq;
+            break;
+          }
+          case 'STR_DISP': {
+            const val = hasConn('TXT') ? getIn('TXT', new Array()) : (node.strA || new Array());
+            node.displayTokens = runActive ? val : new Array();
+            break;
+          }
+          case 'NUMBER':
+            node.outValues.VAL = runActive ? (Number(node.numValue) || 0) : 0;
+            break;
+          case 'GET_NUM': {
+            const v = graph.variables[node.varName];
+            const val = v && v.type === 'num' ? Number(v.value) : 0;
+            node.outValues.VAL = runActive ? val : 0;
+            break;
+          }
+          case 'SET_NUM': {
+            const val = hasConn('VAL') ? Number(getIn('VAL', 0)) : (Number(node.numValue) || 0);
+            node.outValues.OUT = runActive ? val : 0;
+            if (runActive && node.varName && graph.variables[node.varName]?.type === 'num' && graph.variables[node.varName].value !== val) {
+              graph.variables[node.varName].value = val;
+              varDirty = true;
+            }
+            break;
+          }
+          case 'MATH': {
+            const a = hasConn('A') ? Number(getIn('A', 0)) : (Number(node.numA) || 0);
+            const b = hasConn('B') ? Number(getIn('B', 0)) : (Number(node.numB) || 0);
+            const op = node.op || '+';
+            const res = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : (b !== 0 ? a / b : 0);
+            node.outValues.RES = runActive ? res : 0;
+            break;
+          }
+          case 'COMPARE': {
+            const a = hasConn('A') ? Number(getIn('A', 0)) : (Number(node.numA) || 0);
+            const b = hasConn('B') ? Number(getIn('B', 0)) : (Number(node.numB) || 0);
+            const op = node.op || '>';
+            const res = op === '>' ? a > b : op === '<' ? a < b : op === '>=' ? a >= b : op === '<=' ? a <= b : a === b;
+            node.outValues.TRUE = runActive && res;
+            node.outValues.FALSE = runActive && !res;
+            break;
+          }
+          case 'NUM_DISP': {
+            const val = hasConn('VAL') ? Number(getIn('VAL', 0)) : (Number(node.numValue) || 0);
+            node.displayVal = runActive ? val : 0;
+            break;
+          }
+          case 'TRI_STRIP': {
+            const val = hasConn('IN') ? Number(getIn('IN', 0)) : (Number(node.numValue) || 0);
+            const count = runActive ? Math.max(0, Math.min(40, Math.round(val))) : 0;
+            node.triCount = count;
+            node.outValues.LEN = count;
+            break;
+          }
+          case 'SWITCH': node.outValues.OUT = Boolean(node.state); break;
+          case 'IF_VAR': {
+            const v = graph.variables[node.varName], cond = Boolean(v && v.value);
+            if (node.gated) {
+              const go = Boolean(getIn('IN', false));
+              node.outValues.TRUE = go && cond; node.outValues.FALSE = go && !cond;
+            } else {
+              node.outValues.TRUE = cond; node.outValues.FALSE = !cond;
+            }
+            break;
+          }
+          case 'SET_VAR': {
+            const val = Boolean(getIn('IN', false));
+            node.outValues.OUT = val;
+            if (node.varName && graph.variables[node.varName]?.type === 'bool' && graph.variables[node.varName].value !== val) {
+              graph.variables[node.varName].value = val; varDirty = true;
+            }
+            break;
+          }
+          case 'AND': node.outValues.OUT = Boolean(getIn('A', false)) && Boolean(getIn('B', false)); break;
+          case 'OR':  node.outValues.OUT = Boolean(getIn('A', false)) || Boolean(getIn('B', false)); break;
+          case 'XOR': node.outValues.OUT = Boolean(getIn('A', false)) !== Boolean(getIn('B', false)); break;
+          case 'NOT': node.outValues.OUT = !Boolean(getIn('IN', false)); break;
+          case 'OUTPUT': node.state = Boolean(getIn('IN', false)); break;
+        }
+      });
+    }
+    if (varDirty) { saveState(); renderVariables(); }
+    updateVisuals();
+    renderWires();
+  };
+  const origLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    const graph = getActiveGraph();
+    const addedRun = new Array();
+    graph.nodes.forEach(n => {
+      if (TARGET_TYPES.has(n.type) && n.gated && BLOCK_DEFS[n.type] && !BLOCK_DEFS[n.type].inputs.some(p => p.id === 'RUN')) {
+        BLOCK_DEFS[n.type].inputs.unshift({ id: 'RUN', type: 'bool' });
+        addedRun.push(n.type);
+      }
+    });
+
+    origLoad();
+
+    addedRun.forEach(t => {
+      BLOCK_DEFS[t].inputs = BLOCK_DEFS[t].inputs.filter(p => p.id !== 'RUN');
+    });
+
+    graph.nodes.forEach(node => {
+      if (!TARGET_TYPES.has(node.type)) return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      el.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        contextTargetNode = node;
+        ctxMenu.style.display = 'block';
+        ctxMenu.style.left = e.clientX + 'px';
+        ctxMenu.style.top = e.clientY + 'px';
+      };
+
+      const controls = el.querySelector('.node-controls');
+      if (!controls) return;
+
+      const makeNumInput = (prop, label) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:10px;color:#aaa;';
+        wrap.innerHTML = `<span>${label}</span>`;
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.className = 'node-input';
+        inp.style.width = '64px';
+        inp.value = node[prop] ?? 0;
+        inp.onmousedown = e => e.stopPropagation();
+        inp.oninput = () => { node[prop] = Number(inp.value) || 0; saveState(); evaluateGraph(); };
+        wrap.appendChild(inp);
+        return wrap;
+      };
+
+      if (node.type === 'MATH' || node.type === 'COMPARE') {
+        controls.appendChild(makeNumInput('numA', 'A:'));
+        controls.appendChild(makeNumInput('numB', 'B:'));
+      } else if (node.type === 'SET_NUM' || node.type === 'NUM_DISP') {
+        controls.appendChild(makeNumInput('numValue', 'Val:'));
+      } else if (node.type === 'SET_STR' || node.type === 'STR_DISP') {
+        controls.appendChild(createSvgTextBox(() => node.strA || new Array(), next => { node.strA = next; saveState(); evaluateGraph(); }, 'Default (Alt=SVG)'));
+      } else if (node.type === 'STR_MATCH') {
+        controls.appendChild(createSvgTextBox(() => node.strA || new Array(), next => { node.strA = next; saveState(); evaluateGraph(); }, 'A (Alt=SVG)'));
+        controls.appendChild(createSvgTextBox(() => node.strB || new Array(), next => { node.strB = next; saveState(); evaluateGraph(); }, 'B (Alt=SVG)'));
+      }
+    });
+  };
+
+  const ctxBtn = document.getElementById('ctx-toggle-gated');
+  if (ctxBtn) {
+    ctxBtn.onclick = () => {
+      if (contextTargetNode) {
+        contextTargetNode.gated = !contextTargetNode.gated;
+        if (!contextTargetNode.gated) {
+          const g = getActiveGraph();
+          g.connections = g.connections.filter(c => !(c.toNode === contextTargetNode.id && (c.toPort === 'IN' || c.toPort === 'RUN')));
+        }
+        saveState();
+        loadActiveGraph();
+      }
+      ctxMenu.style.display = 'none';
+    };
+  }
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Register the bidirectional converter block
+  BLOCK_DEFS.NUM_TO_BOOL = {
+    title: 'Num ↔ Bool',
+    cat: 'Logic & Bool',
+    badge: 'CONV',
+    inputs: Array.of({ id: 'IN', type: 'any' }),
+    outputs: Array.of({ id: 'OUT', type: 'any' })
+  };
+  renderPalette();
+
+  // 2. Evaluate in either Num -> Bool or Bool -> Num mode
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    const graph = getActiveGraph();
+    const runConverters = () => {
+      graph.nodes.forEach(node => {
+        if (node.type !== 'NUM_TO_BOOL') return;
+        if (!node.outValues) node.outValues = {};
+        const mode = node.convMode || 'N2B';
+        const c = graph.connections.find(c => c.toNode === node.id && c.toPort === 'IN');
+        const src = c ? graph.nodes.find(n => n.id === c.fromNode) : null;
+        const raw = src && src.outValues ? src.outValues[c.fromPort] : 0;
+
+        if (mode === 'N2B') {
+          node.outValues.OUT = Number(raw) > 0;
+        } else {
+          const onVal = node.onVal !== undefined ? Number(node.onVal) : 1;
+          const offVal = node.offVal !== undefined ? Number(node.offVal) : 0;
+          node.outValues.OUT = Boolean(raw) ? onVal : offVal;
+        }
+      });
+    };
+
+    runConverters();
+    prevEval();
+    runConverters();
+    prevEval();
+  };
+
+  // 3. Render dropdown + ON/OFF number settings on the block & allow universal pin connections
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    prevLoad();
+    const graph = getActiveGraph();
+
+    graph.nodes.forEach(node => {
+      if (node.type !== 'NUM_TO_BOOL') return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      const mode = node.convMode || 'N2B';
+      const inPort = el.querySelector('.port.in');
+      const outPort = el.querySelector('.port.out');
+      if (inPort) {
+        inPort.dataset.ptype = mode === 'N2B' ? 'num' : 'bool';
+        inPort.classList.toggle('num-port', mode === 'N2B');
+      }
+      if (outPort) {
+        outPort.dataset.ptype = mode === 'N2B' ? 'bool' : 'num';
+        outPort.classList.toggle('num-port', mode === 'B2N');
+      }
+
+      const controls = el.querySelector('.node-controls');
+      controls.innerHTML = '';
+
+      const sel = document.createElement('select');
+      sel.className = 'node-select';
+      sel.innerHTML = `
+        <option value="N2B" ${mode === 'N2B' ? 'selected' : ''}>Num → Bool</option>
+        <option value="B2N" ${mode === 'B2N' ? 'selected' : ''}>Bool → Num</option>
+      `;
+      sel.onmousedown = e => e.stopPropagation();
+      sel.onchange = () => {
+        node.convMode = sel.value;
+        saveState();
+        loadActiveGraph();
+      };
+      controls.appendChild(sel);
+
+      if (mode === 'B2N') {
+        const makeNum = (prop, label, def) => {
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:10px;color:#aaa;';
+          wrap.innerHTML = `<span>${label}</span>`;
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.className = 'node-input';
+          inp.style.width = '56px';
+          inp.value = node[prop] !== undefined ? node[prop] : def;
+          inp.onmousedown = e => e.stopPropagation();
+          inp.oninput = () => {
+            node[prop] = Number(inp.value) || 0;
+            saveState();
+            evaluateGraph();
+          };
+          wrap.appendChild(inp);
+          return wrap;
+        };
+        controls.appendChild(makeNum('onVal', 'ON:', 1));
+        controls.appendChild(makeNum('offVal', 'OFF:', 0));
+      }
+    });
+
+    // Also allow direct Num <-> Bool wiring between ports
+    document.querySelectorAll('.port.in').forEach(port => {
+      port.onmouseup = e => {
+        e.stopPropagation();
+        if (!wiringFrom || wiringFrom.dataset.node === port.dataset.node) {
+          wiringFrom = null; tempWire = null; evaluateGraph(); return;
+        }
+        const fromT = wiringFrom.dataset.ptype;
+        const toT = port.dataset.ptype;
+        const compatible = fromT === toT || toT === 'any' || fromT === 'any' ||
+          ((fromT === 'num' || fromT === 'bool') && (toT === 'num' || toT === 'bool'));
+
+        if (compatible) {
+          graph.connections = graph.connections.filter(c => !(c.toNode === port.dataset.node && c.toPort === port.dataset.port));
+          graph.connections.push({
+            fromNode: wiringFrom.dataset.node,
+            fromPort: wiringFrom.dataset.port,
+            toNode: port.dataset.node,
+            toPort: port.dataset.port
+          });
+          saveState();
+        }
+        wiringFrom = null;
+        tempWire = null;
+        evaluateGraph();
+      };
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  if (state.energy === undefined) state.energy = 25;
+  if (state.energyMax === undefined) state.energyMax = 100;
+
+  // 1. Inject the Energy Slider panel into the left sidebar below Variables
+  const varList = document.getElementById('var-list');
+  if (varList && !document.getElementById('energy-panel')) {
+    const header = document.createElement('div');
+    header.className = 'sidebar-header';
+    header.innerHTML = '<h2>Global Energy</h2><span id="energy-readout" style="font-family:monospace;font-size:12px;color:#38bdf8;font-weight:bold;"></span>';
+
+    const panel = document.createElement('div');
+    panel.id = 'energy-panel';
+    panel.style.cssText = 'padding:8px 10px;border-bottom:1px solid var(--sidebar-border);display:flex;flex-direction:column;gap:6px;font-size:11px;';
+    panel.innerHTML = `
+      <input type="range" id="energy-slider" min="0" max="${state.energyMax}" value="${state.energy}" style="width:100%;cursor:pointer;" />
+      <div style="display:flex;justify-content:space-between;align-items:center;color:#aaa;">
+        <span>Max Range:</span>
+        <input type="number" id="energy-max-input" value="${state.energyMax}" min="1" style="width:68px;background:#181818;border:1px solid #555;color:#fff;border-radius:3px;padding:2px 5px;font-family:monospace;font-size:11px;user-select:text;" />
+      </div>
+    `;
+
+    varList.after(header, panel);
+
+    const slider = document.getElementById('energy-slider');
+    const readout = document.getElementById('energy-readout');
+    const maxInp = document.getElementById('energy-max-input');
+    readout.textContent = state.energy;
+
+    slider.oninput = () => {
+      state.energy = Number(slider.value) || 0;
+      readout.textContent = state.energy;
+      saveState();
+      evaluateGraph();
+    };
+    maxInp.onmousedown = e => e.stopPropagation();
+    maxInp.oninput = () => {
+      const m = Math.max(1, Number(maxInp.value) || 100);
+      state.energyMax = m;
+      slider.max = m;
+      if (state.energy > m) {
+        state.energy = m;
+        slider.value = m;
+        readout.textContent = m;
+      }
+      saveState();
+      evaluateGraph();
+    };
+  }
+
+  // 2. Register the "Get Energy" block with a LEN output port
+  BLOCK_DEFS.GET_ENERGY = {
+    title: 'Get Energy',
+    cat: 'Numbers & Math',
+    badge: 'ENG',
+    inputs: new Array(),
+    outputs: Array.of({ id: 'LEN', type: 'num' })
+  };
+  renderPalette();
+
+  // 3. Evaluate GET_ENERGY (also respects right-click RUN gating if enabled)
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    const graph = getActiveGraph();
+    const updateEnergyNodes = () => {
+      graph.nodes.forEach(node => {
+        if (node.type !== 'GET_ENERGY') return;
+        if (!node.outValues) node.outValues = {};
+        let runActive = true;
+        if (node.gated) {
+          const c = graph.connections.find(c => c.toNode === node.id && c.toPort === 'RUN');
+          const src = c ? graph.nodes.find(n => n.id === c.fromNode) : null;
+          runActive = Boolean(src && src.outValues && src.outValues[c.fromPort]);
+        }
+        node.outValues.LEN = runActive ? (Number(state.energy) || 0) : 0;
+      });
+    };
+
+    updateEnergyNodes();
+    prevEval();
+    updateEnergyNodes();
+    prevEval();
+  };
+
+  // 4. Display live energy badge inside the Get Energy block & support right-click RUN gating
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    const graph = getActiveGraph();
+    const addedRun = new Array();
+    graph.nodes.forEach(n => {
+      if (n.type === 'GET_ENERGY' && n.gated && !BLOCK_DEFS.GET_ENERGY.inputs.some(p => p.id === 'RUN')) {
+        BLOCK_DEFS.GET_ENERGY.inputs.unshift({ id: 'RUN', type: 'bool' });
+        addedRun.push(n.type);
+      }
+    });
+
+    prevLoad();
+
+    if (addedRun.length) {
+      BLOCK_DEFS.GET_ENERGY.inputs = BLOCK_DEFS.GET_ENERGY.inputs.filter(p => p.id !== 'RUN');
+    }
+
+    graph.nodes.forEach(node => {
+      if (node.type !== 'GET_ENERGY') return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      el.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        contextTargetNode = node;
+        ctxMenu.style.display = 'block';
+        ctxMenu.style.left = e.clientX + 'px';
+        ctxMenu.style.top = e.clientY + 'px';
+      };
+
+      const controls = el.querySelector('.node-controls');
+      if (controls) {
+        controls.innerHTML = `<div class="num-readout" data-energy-node="${node.id}">${state.energy}</div>`;
+      }
+    });
+  };
+
+  const prevVis = updateVisuals;
+  updateVisuals = function() {
+    prevVis();
+    document.querySelectorAll('[data-energy-node]').forEach(el => {
+      const node = getActiveGraph().nodes.find(n => n.id === el.dataset.energyNode);
+      el.textContent = node && node.outValues ? node.outValues.LEN : state.energy;
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Register the "Energy Meter" block under Numbers & Math
+  BLOCK_DEFS.ENERGY_METER = {
+    title: 'Energy Meter',
+    cat: 'Numbers & Math',
+    badge: 'METER',
+    inputs: Array.of({ id: 'LEN', type: 'num' }),
+    outputs: Array.of({ id: 'LEN', type: 'num' })
+  };
+  renderPalette();
+
+  // 2. Evaluate incoming LEN signal (respecting optional right-click RUN gate)
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    prevEval();
+    const graph = getActiveGraph();
+    let changed = false;
+
+    graph.nodes.forEach(node => {
+      if (node.type !== 'ENERGY_METER') return;
+      if (!node.outValues) node.outValues = {};
+
+      let runActive = true;
+      if (node.gated) {
+        const rc = graph.connections.find(c => c.toNode === node.id && c.toPort === 'RUN');
+        const rsrc = rc ? graph.nodes.find(n => n.id === rc.fromNode) : null;
+        runActive = Boolean(rsrc && rsrc.outValues && rsrc.outValues[rc.fromPort]);
+      }
+
+      const c = graph.connections.find(c => c.toNode === node.id && c.toPort === 'LEN');
+      const src = c ? graph.nodes.find(n => n.id === c.fromNode) : null;
+      const incoming = src && src.outValues ? Number(src.outValues[c.fromPort]) : 0;
+      const val = runActive ? incoming : 0;
+
+      if (node.meterVal !== val || node.outValues.LEN !== val) {
+        node.meterVal = val;
+        node.outValues.LEN = val;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      prevEval();
+      updateVisuals();
+      renderWires();
+    }
+  };
+
+  // 3. Build the visual gauge & readout inside the Energy Meter node
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    const graph = getActiveGraph();
+    const addedRun = new Array();
+    graph.nodes.forEach(n => {
+      if (n.type === 'ENERGY_METER' && n.gated && !BLOCK_DEFS.ENERGY_METER.inputs.some(p => p.id === 'RUN')) {
+        BLOCK_DEFS.ENERGY_METER.inputs.unshift({ id: 'RUN', type: 'bool' });
+        addedRun.push(n.type);
+      }
+    });
+
+    prevLoad();
+
+    if (addedRun.length) {
+      BLOCK_DEFS.ENERGY_METER.inputs = BLOCK_DEFS.ENERGY_METER.inputs.filter(p => p.id !== 'RUN');
+    }
+
+    graph.nodes.forEach(node => {
+      if (node.type !== 'ENERGY_METER') return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      el.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        contextTargetNode = node;
+        ctxMenu.style.display = 'block';
+        ctxMenu.style.left = e.clientX + 'px';
+        ctxMenu.style.top = e.clientY + 'px';
+      };
+
+      const controls = el.querySelector('.node-controls');
+      if (controls) {
+        controls.innerHTML = `
+          <div class="num-readout" data-meter-text="${node.id}" style="width:92px;text-align:center;">0 / ${state.energyMax || 100}</div>
+          <div style="width:92px;height:10px;background:#111;border:1px solid #444;border-radius:4px;overflow:hidden;">
+            <div data-meter-bar="${node.id}" style="height:100%;width:0%;background:#4caf50;transition:width 0.12s, background 0.12s;"></div>
+          </div>
+        `;
+      }
+    });
+
+    updateVisuals();
+  };
+
+  // 4. Keep the Energy Meter bar & numbers updated live
+  const prevVis = updateVisuals;
+  updateVisuals = function() {
+    prevVis();
+    const maxE = Math.max(1, Number(state.energyMax) || 100);
+    getActiveGraph().nodes.forEach(node => {
+      if (node.type !== 'ENERGY_METER') return;
+      const val = Number(node.meterVal) || 0;
+      const pct = Math.max(0, Math.min(100, (val / maxE) * 100));
+      const txtEl = document.querySelector(`[data-meter-text="${node.id}"]`);
+      const barEl = document.querySelector(`[data-meter-bar="${node.id}"]`);
+      if (txtEl) txtEl.textContent = `${Number.isInteger(val) ? val : val.toFixed(1)} / ${maxE}`;
+      if (barEl) {
+        barEl.style.width = pct + '%';
+        barEl.style.background = pct > 50 ? '#4caf50' : pct > 20 ? '#f59e0b' : '#ef4444';
+      }
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Register the "Low Energy Alert" block under Numbers & Math
+  BLOCK_DEFS.LOW_ENERGY = {
+    title: 'Low Energy Alert',
+    cat: 'Numbers & Math',
+    badge: 'ALERT',
+    inputs: Array.of({ id: 'LEN', type: 'num' }),
+    outputs: Array.of({ id: 'LOW', type: 'bool' }, { id: 'OK', type: 'bool' })
+  };
+  renderPalette();
+
+  // 2. Evaluate incoming LEN against the block's Min threshold
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    prevEval();
+    const graph = getActiveGraph();
+    let changed = false;
+
+    graph.nodes.forEach(node => {
+      if (node.type !== 'LOW_ENERGY') return;
+      if (!node.outValues) node.outValues = {};
+      if (node.threshold === undefined) node.threshold = 20;
+
+      let runActive = true;
+      if (node.gated) {
+        const rc = graph.connections.find(c => c.toNode === node.id && c.toPort === 'RUN');
+        const rsrc = rc ? graph.nodes.find(n => n.id === rc.fromNode) : null;
+        runActive = Boolean(rsrc && rsrc.outValues && rsrc.outValues[rc.fromPort]);
+      }
+
+      const c = graph.connections.find(c => c.toNode === node.id && c.toPort === 'LEN');
+      const src = c ? graph.nodes.find(n => n.id === c.fromNode) : null;
+      const val = src && src.outValues ? Number(src.outValues[c.fromPort]) : 0;
+      const isLow = val <= Number(node.threshold);
+
+      const nextLow = runActive && isLow;
+      const nextOk = runActive && !isLow;
+
+      if (node.outValues.LOW !== nextLow || node.outValues.OK !== nextOk || node.isLowAlert !== nextLow) {
+        node.outValues.LOW = nextLow;
+        node.outValues.OK = nextOk;
+        node.isLowAlert = nextLow;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      prevEval();
+      updateVisuals();
+      renderWires();
+    }
+  };
+
+  // 3. Build the threshold input and warning indicator inside the block
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    const graph = getActiveGraph();
+    const addedRun = new Array();
+    graph.nodes.forEach(n => {
+      if (n.type === 'LOW_ENERGY' && n.gated && !BLOCK_DEFS.LOW_ENERGY.inputs.some(p => p.id === 'RUN')) {
+        BLOCK_DEFS.LOW_ENERGY.inputs.unshift({ id: 'RUN', type: 'bool' });
+        addedRun.push(n.type);
+      }
+    });
+
+    prevLoad();
+
+    if (addedRun.length) {
+      BLOCK_DEFS.LOW_ENERGY.inputs = BLOCK_DEFS.LOW_ENERGY.inputs.filter(p => p.id !== 'RUN');
+    }
+
+    graph.nodes.forEach(node => {
+      if (node.type !== 'LOW_ENERGY') return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      el.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        contextTargetNode = node;
+        ctxMenu.style.display = 'block';
+        ctxMenu.style.left = e.clientX + 'px';
+        ctxMenu.style.top = e.clientY + 'px';
+      };
+
+      const controls = el.querySelector('.node-controls');
+      if (controls) {
+        if (node.threshold === undefined) node.threshold = 20;
+        controls.innerHTML = `
+          <div data-low-badge="${node.id}" style="padding:3px 8px;border-radius:4px;font-size:10px;font-weight:bold;background:#1b3a24;color:#4caf50;border:1px solid #2e693e;">ENERGY OK</div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:10px;color:#aaa;">
+            <span>Min:</span>
+            <input type="number" data-low-input="${node.id}" class="node-input" style="width:54px;" value="${node.threshold}" />
+          </div>
+        `;
+        const inp = controls.querySelector(`[data-low-input="${node.id}"]`);
+        inp.onmousedown = e => e.stopPropagation();
+        inp.oninput = () => {
+          node.threshold = Number(inp.value) || 0;
+          saveState();
+          evaluateGraph();
+        };
+      }
+    });
+
+    updateVisuals();
+  };
+
+  // 4. Update the warning badge color & text live
+  const prevVis = updateVisuals;
+  updateVisuals = function() {
+    prevVis();
+    getActiveGraph().nodes.forEach(node => {
+      if (node.type !== 'LOW_ENERGY') return;
+      const badge = document.querySelector(`[data-low-badge="${node.id}"]`);
+      if (!badge) return;
+      if (node.isLowAlert) {
+        badge.textContent = '⚠ LOW ENERGY';
+        badge.style.background = '#451a1a';
+        badge.style.color = '#f87171';
+        badge.style.borderColor = '#ef4444';
+      } else {
+        badge.textContent = 'ENERGY OK';
+        badge.style.background = '#1b3a24';
+        badge.style.color = '#4caf50';
+        badge.style.borderColor = '#2e693e';
+      }
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Update T, H, U, N, D, E, R glyphs from Page 1 of your notebook
+  const p = (x, y) => Array.of(x, y);
+  Object.assign(state.glyphs, {
+    T: Array.of(Array.of(p(50,10),p(50,30)), Array.of(p(35,85),p(25,65),p(30,35),p(50,30),p(70,35),p(75,65),p(65,85)), Array.of(p(20,85),p(35,85)), Array.of(p(65,85),p(80,85))),
+    H: Array.of(Array.of(p(25,25),p(70,25),p(35,85))),
+    U: Array.of(Array.of(p(45,15),p(30,45),p(65,55),p(50,85))),
+    N: Array.of(Array.of(p(20,20),p(80,20),p(50,85),p(20,20)), Array.of(p(50,15),p(50,90))),
+    D: Array.of(Array.of(p(50,20),p(50,25)), Array.of(p(50,40),p(25,85)), Array.of(p(50,40),p(50,85)), Array.of(p(50,40),p(75,85))),
+    E: Array.of(Array.of(p(75,20),p(25,50),p(75,80)), Array.of(p(25,50),p(85,50)), Array.of(p(65,35),p(65,65))),
+    R: Array.of(Array.of(p(30,15),p(30,85)), Array.of(p(70,15),p(70,85)), Array.of(p(20,40),p(80,60)))
+  });
+  saveState();
+
+  // 2. Register Notebook Functions under "Arcane & Chips"
+  const NB_DEFS = {
+    AMPLIFY:      { title: 'Amplify [□]', cat: 'Arcane & Chips', badge: 'AMP', inputs: Array.of({ id: 'LEN', type: 'num' }), outputs: Array.of({ id: 'LEN', type: 'num' }) },
+    AMP_ONCE:     { title: '1-Time Amplify', cat: 'Arcane & Chips', badge: '1X', inputs: Array.of({ id: 'LEN', type: 'num' }, { id: 'TRIG', type: 'bool' }), outputs: Array.of({ id: 'LEN', type: 'num' }) },
+    OVERCLOCK:    { title: 'Overclock ◎', cat: 'Arcane & Chips', badge: 'OC', inputs: Array.of({ id: 'LEN', type: 'num' }), outputs: Array.of({ id: 'LEN', type: 'num' }) },
+    BULK_RELEASE: { title: 'Bulk Arcane [▲]', cat: 'Arcane & Chips', badge: 'ABSORB', inputs: Array.of({ id: 'LEN', type: 'num' }, { id: 'TRIG', type: 'bool' }), outputs: Array.of({ id: 'LEN', type: 'num' }) },
+    DESTROY_PWR:  { title: 'Destroy Power', cat: 'Arcane & Chips', badge: 'END', inputs: Array.of({ id: 'LEN', type: 'num' }, { id: 'KILL', type: 'bool' }), outputs: Array.of({ id: 'LEN', type: 'num' }, { id: 'LAST', type: 'bool' }) },
+    SHOCK:        { title: 'Shock (✳)', cat: 'Arcane & Chips', badge: 'ZAP', inputs: Array.of({ id: 'IN', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }, { id: 'LEN', type: 'num' }) },
+    RUNE_CHIP:    { title: 'Rune Chip', cat: 'Arcane & Chips', badge: 'CHIP', inputs: Array.of({ id: 'LEN', type: 'num' }, { id: 'RUN', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }, { id: 'LEN', type: 'num' }) }
+  };
+  Object.assign(BLOCK_DEFS, NB_DEFS);
+
+  // Add "Arcane & Chips" category to the right-sidebar palette
+  const origPalette = renderPalette;
+  renderPalette = function() {
+    origPalette();
+    const pal = document.getElementById('gate-palette');
+    const sec = document.createElement('div');
+    sec.className = 'palette-section';
+    sec.textContent = 'Arcane & Chips';
+    pal.appendChild(sec);
+
+    Object.entries(NB_DEFS).forEach(([key, def]) => {
+      const item = document.createElement('div');
+      item.className = 'palette-item';
+      item.draggable = true;
+      item.innerHTML = `<span class="palette-title">${def.title}</span><span class="palette-badge">${def.badge}</span>`;
+      item.ondragstart = e => e.dataTransfer.setData('text/plain', key);
+      item.onclick = () => {
+        const r = viewport.getBoundingClientRect();
+        const c = screenToWorld(r.left + r.width / 2 - 80, r.top + r.height / 2 - 30);
+        spawnNode(key, c.x, c.y);
+      };
+      pal.appendChild(item);
+    });
+  };
+  renderPalette();
+
+  // 3. Evaluate all Notebook Functions
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    const graph = getActiveGraph();
+    const getIn = (node, pid, fb) => {
+      const c = graph.connections.find(c => c.toNode === node.id && c.toPort === pid);
+      if (!c) return fb;
+      const s = graph.nodes.find(n => n.id === c.fromNode);
+      return s && s.outValues ? s.outValues[c.fromPort] : fb;
+    };
+
+    const runNbNodes = () => {
+      graph.nodes.forEach(node => {
+        if (!NB_DEFS[node.type]) return;
+        if (!node.outValues) node.outValues = {};
+
+        if (node.type === 'AMPLIFY') {
+          const base = Number(getIn(node, 'LEN', node.numValue || 0));
+          const mult = node.mult !== undefined ? Number(node.mult) : 2;
+          node.outValues.LEN = base * mult;
+        } else if (node.type === 'AMP_ONCE') {
+          const trig = Boolean(getIn(node, 'TRIG', false));
+          const base = Number(getIn(node, 'LEN', node.numValue || 10));
+          const mult = node.mult !== undefined ? Number(node.mult) : 3;
+          if (trig && !node.used) {
+            node.used = true;
+            node.firedVal = base * mult;
+            saveState();
+          }
+          node.outValues.LEN = (trig && node.firedVal) ? node.firedVal : 0;
+        } else if (node.type === 'OVERCLOCK') {
+          const base = Number(getIn(node, 'LEN', node.numValue || 0));
+          const boost = node.mult !== undefined ? Number(node.mult) : 1.5;
+          node.outValues.LEN = Math.round(base * boost * 100) / 100;
+        } else if (node.type === 'BULK_RELEASE') {
+          const trig = Boolean(getIn(node, 'TRIG', false));
+          const circuitLen = Number(getIn(node, 'LEN', 0));
+          if (trig && circuitLen > 0 && !node.absorbed) {
+            node.absorbed = true;
+            const nextEnergy = (Number(state.energy) || 0) + circuitLen;
+            if (nextEnergy > (Number(state.energyMax) || 100)) {
+              state.energyMax = nextEnergy;
+              const maxInp = document.getElementById('energy-max-input');
+              if (maxInp) maxInp.value = nextEnergy;
+            }
+            state.energy = nextEnergy;
+            const sl = document.getElementById('energy-slider');
+            const rd = document.getElementById('energy-readout');
+            if (sl) { sl.max = state.energyMax; sl.value = nextEnergy; }
+            if (rd) rd.textContent = nextEnergy;
+            saveState();
+          } else if (!trig && node.absorbed) {
+            node.absorbed = false;
+            saveState();
+          }
+          node.outValues.LEN = trig ? 0 : circuitLen;
+        } else if (node.type === 'DESTROY_PWR') {
+          const base = Number(getIn(node, 'LEN', 0));
+          const kill = Boolean(getIn(node, 'KILL', false));
+          node.outValues.LEN = kill ? 0 : base;
+          node.outValues.LAST = kill;
+        } else if (node.type === 'SHOCK') {
+          const active = Boolean(getIn(node, 'IN', false));
+          const power = node.mult !== undefined ? Number(node.mult) : 50;
+          node.outValues.OUT = active;
+          node.outValues.LEN = active ? power : 0;
+        } else if (node.type === 'RUNE_CHIP') {
+          const lenIn = Number(getIn(node, 'LEN', 0));
+          const runIn = Boolean(getIn(node, 'RUN', true));
+          const cost = node.mult !== undefined ? Number(node.mult) : 5;
+          const active = runIn && lenIn >= cost;
+          node.outValues.OUT = active;
+          node.outValues.LEN = active ? (lenIn - cost) : 0;
+        }
+      });
+    };
+
+    runNbNodes();
+    prevEval();
+    runNbNodes();
+    prevEval();
+  };
+
+  // 4. Render controls inside the new Notebook Function blocks
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    prevLoad();
+    const graph = getActiveGraph();
+
+    graph.nodes.forEach(node => {
+      if (!NB_DEFS[node.type]) return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+      const controls = el.querySelector('.node-controls');
+      controls.innerHTML = '';
+
+      const makeNum = (prop, label, def) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:10px;color:#aaa;';
+        wrap.innerHTML = `<span>${label}</span>`;
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.className = 'node-input'; inp.style.width = '54px';
+        inp.value = node[prop] !== undefined ? node[prop] : def;
+        inp.onmousedown = e => e.stopPropagation();
+        inp.oninput = () => { node[prop] = Number(inp.value) || 0; saveState(); evaluateGraph(); };
+        wrap.appendChild(inp);
+        return wrap;
+      };
+
+      if (node.type === 'AMPLIFY' || node.type === 'OVERCLOCK') {
+        controls.appendChild(makeNum('mult', 'Mult:', node.type === 'AMPLIFY' ? 2 : 1.5));
+      } else if (node.type === 'AMP_ONCE') {
+        controls.appendChild(makeNum('mult', 'Mult:', 3));
+        const btn = document.createElement('button');
+        btn.className = 'btn-small btn-sec';
+        btn.textContent = node.used ? 'USED (Reset)' : 'READY';
+        btn.onclick = e => { e.stopPropagation(); node.used = false; node.firedVal = 0; saveState(); loadActiveGraph(); };
+        controls.appendChild(btn);
+      } else if (node.type === 'BULK_RELEASE') {
+        controls.innerHTML = '<span style="font-size:10px;color:#38bdf8;font-weight:bold;">DRAINS LEN → +GLOBAL</span>';
+      } else if (node.type === 'DESTROY_PWR') {
+        controls.innerHTML = '<span style="font-size:10px;color:#f87171;font-weight:bold;">0 PWR → LAST TASK</span>';
+      } else if (node.type === 'SHOCK') {
+        controls.appendChild(makeNum('mult', 'Zap:', 50));
+      } else if (node.type === 'RUNE_CHIP') {
+        controls.appendChild(createSvgTextBox(() => node.tokens || new Array(), next => { node.tokens = next; saveState(); evaluateGraph(); }, 'Chip Rune (Alt)'));
+        controls.appendChild(makeNum('mult', 'Cost:', 5));
+      }
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  const modalHeader = document.querySelector('#glyph-modal .modal-header');
+  const closeBtn = document.getElementById('close-glyphs-btn');
+  if (!modalHeader || !closeBtn) return;
+
+  // Wrap buttons in a neat flex group inside the Glyph Modal header
+  const btnGroup = document.createElement('div');
+  btnGroup.style.cssText = 'display:flex;gap:5px;align-items:center;';
+
+  const expBtn = document.createElement('button');
+  expBtn.className = 'btn-small btn-sec';
+  expBtn.textContent = 'Export Glyphs';
+
+  const impBtn = document.createElement('button');
+  impBtn.className = 'btn-small btn-sec';
+  impBtn.textContent = 'Import Glyphs';
+
+  const fileInp = document.createElement('input');
+  fileInp.type = 'file';
+  fileInp.accept = '.json';
+  fileInp.style.display = 'none';
+
+  // Export just the A-Z glyphs dictionary as JSON
+  expBtn.onclick = () => {
+    const payload = { type: 'inline-svg-glyphs', version: 1, glyphs: state.glyphs };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'custom-svg-glyphs.json';
+    a.click();
+  };
+
+  // Import a glyph JSON file (supports both standalone glyph files and full circuit exports)
+  impBtn.onclick = () => fileInp.click();
+  fileInp.onchange = e => {
+    const file = e.target.files.item(0);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        const importedGlyphs = parsed.glyphs || (parsed.A && Array.isArray(parsed.A) ? parsed : null);
+        if (!importedGlyphs) return alert('No valid glyph data found in this JSON file.');
+
+        Object.assign(state.glyphs, importedGlyphs);
+        saveState();
+        renderLetterGrid();
+        renderGlyphCanvas();
+        renderVariables();
+        loadActiveGraph();
+        alert('Custom SVG glyphs imported!');
+      } catch {
+        alert('Invalid JSON file.');
+      }
+    };
+    reader.readAsText(file);
+    fileInp.value = '';
+  };
+
+  btnGroup.append(expBtn, impBtn, closeBtn, fileInp);
+  modalHeader.appendChild(btnGroup);
+})();
+</script>
+<script>
+(function() {
+  let svgToggleMode = false;
+
+  // 1. Add a clickable status badge in the Variables header
+  const varHeaders = document.querySelectorAll('#left-sidebar .sidebar-header span');
+  const statusBadge = varHeaders[0];
+  if (statusBadge) {
+    statusBadge.style.cssText = 'font-size:10px;padding:2px 6px;border-radius:4px;cursor:pointer;background:#333;color:#aaa;font-weight:bold;';
+    statusBadge.textContent = 'Alt: SVG OFF';
+    statusBadge.title = 'Click or tap Alt while typing to toggle SVG Glyphs';
+    statusBadge.onclick = () => toggleSvgMode();
+  }
+
+  function updateBadgeAndBoxes() {
+    if (statusBadge) {
+      statusBadge.textContent = svgToggleMode ? 'Alt: SVG ON' : 'Alt: SVG OFF';
+      statusBadge.style.background = svgToggleMode ? '#7c3aed' : '#333';
+      statusBadge.style.color = svgToggleMode ? '#fff' : '#aaa';
+    }
+    document.querySelectorAll('.svg-text-box').forEach(b => {
+      b.classList.toggle('alt-active', svgToggleMode && document.activeElement === b);
+    });
+  }
+
+  function toggleSvgMode() {
+    svgToggleMode = !svgToggleMode;
+    updateBadgeAndBoxes();
+  }
+
+  // 2. Intercept Alt keydown to toggle mode cleanly without focusing the browser menu
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Alt') {
+      e.preventDefault();
+      toggleSvgMode();
+    }
+  });
+
+  // 3. Upgrade createSvgTextBox so typed letters use svgToggleMode automatically
+  const origCreateBox = createSvgTextBox;
+  createSvgTextBox = function(getTokens, setTokens, placeholder = 'Tap Alt = SVG') {
+    const box = document.createElement('div');
+    box.className = 'svg-text-box';
+    box.tabIndex = 0;
+    box.dataset.placeholder = placeholder;
+    renderTokensIntoContainer(box, getTokens());
+
+    box.addEventListener('mousedown', e => e.stopPropagation());
+    box.addEventListener('focus', () => updateBadgeAndBoxes());
+    box.addEventListener('blur', () => box.classList.remove('alt-active'));
+
+    box.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Alt') {
+        e.preventDefault();
+        toggleSvgMode();
+        return;
+      }
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        const next = Array.from(getTokens() || new Array());
+        next.pop();
+        setTokens(next);
+        renderTokensIntoContainer(box, next);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const isLetter = /^[a-zA-Z]$/.test(e.key);
+        const useSvg = svgToggleMode && isLetter;
+        const ch = useSvg ? e.key.toUpperCase() : e.key;
+        const next = Array.from(getTokens() || new Array()).concat({ ch, svg: useSvg });
+        setTokens(next);
+        renderTokensIntoContainer(box, next);
+      }
+    });
+
+    return box;
+  };
+
+  // Re-render existing text boxes so they use the new toggle behavior immediately
+  renderVariables();
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  window.svgToggleMode = false;
+
+  // 1. Update the sidebar badge so you can click it OR tap Alt
+  const varHeader = document.querySelectorAll('#left-sidebar .sidebar-header')[1];
+  let statusBadge = varHeader ? varHeader.querySelector('span') : null;
+  if (statusBadge) {
+    statusBadge.style.cssText = 'font-size:10px;padding:2px 6px;border-radius:4px;cursor:pointer;background:#333;color:#aaa;font-weight:bold;';
+    statusBadge.textContent = 'Alt: SVG OFF';
+    statusBadge.onclick = () => window.toggleSvgMode();
+  }
+
+  window.updateSvgModeUI = function() {
+    if (statusBadge) {
+      statusBadge.textContent = window.svgToggleMode ? 'Alt: SVG ON' : 'Alt: SVG OFF';
+      statusBadge.style.background = window.svgToggleMode ? '#7c3aed' : '#333';
+      statusBadge.style.color = window.svgToggleMode ? '#fff' : '#aaa';
+    }
+    document.querySelectorAll('.svg-text-box').forEach(b => {
+      b.classList.toggle('alt-active', window.svgToggleMode && document.activeElement === b);
+    });
+  };
+
+  window.toggleSvgMode = function() {
+    window.svgToggleMode = !window.svgToggleMode;
+    window.updateSvgModeUI();
+  };
+
+  // 2. Capture Alt at the document level on BOTH keydown and keyup so Windows browser menus don't steal focus
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Alt' || e.altKey && e.key === 'Alt') {
+      e.preventDefault();
+      if (!e.repeat) window.toggleSvgMode();
+    }
+  }, true);
+
+  document.addEventListener('keyup', e => {
+    if (e.key === 'Alt') {
+      e.preventDefault();
+    }
+  }, true);
+
+  // 3. Override createSvgTextBox globally so every Text variable & node uses window.svgToggleMode
+  window.createSvgTextBox = function(getTokens, setTokens, placeholder = 'Tap Alt = SVG') {
+    const box = document.createElement('div');
+    box.className = 'svg-text-box';
+    box.tabIndex = 0;
+    box.dataset.placeholder = placeholder;
+    renderTokensIntoContainer(box, getTokens());
+
+    box.addEventListener('mousedown', e => e.stopPropagation());
+    box.addEventListener('focus', () => window.updateSvgModeUI());
+    box.addEventListener('blur', () => box.classList.remove('alt-active'));
+
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Alt') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) window.toggleSvgMode();
+        return;
+      }
+      e.stopPropagation();
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        const next = Array.from(getTokens() || new Array());
+        next.pop();
+        setTokens(next);
+        renderTokensIntoContainer(box, next);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const isLetter = /^[a-zA-Z]$/.test(e.key);
+        const useSvg = window.svgToggleMode && isLetter;
+        const ch = useSvg ? e.key.toUpperCase() : e.key;
+        const next = Array.from(getTokens() || new Array()).concat({ ch, svg: useSvg });
+        setTokens(next);
+        renderTokensIntoContainer(box, next);
+      }
+    });
+
+    return box;
+  };
+  createSvgTextBox = window.createSvgTextBox;
+
+  // 4. Rebuild existing boxes so they immediately use the fixed toggle
+  renderVariables();
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Replace the New Variable Name <input> with an SVG-capable rich text box
+  const oldInp = document.getElementById('new-var-input');
+  const addBtn = document.getElementById('add-var-btn');
+  const typeSel = document.getElementById('new-var-type');
+  if (!oldInp || !addBtn || !typeSel) return;
+
+  let newVarNameTokens = new Array();
+  const nameBox = createSvgTextBox(
+    () => newVarNameTokens,
+    next => { newVarNameTokens = next; },
+    'Name (Alt=SVG)'
+  );
+  nameBox.id = 'new-var-svg-box';
+  nameBox.style.flex = '1';
+  nameBox.style.minWidth = '0';
+  oldInp.replaceWith(nameBox);
+
+  // Convert tokens into a unique storage key + store display tokens
+  function tokensToKey(tokens) {
+    return tokens.map(t => t.svg ? `{${t.ch.toUpperCase()}}` : t.ch).join('').trim();
+  }
+
+  addBtn.onclick = () => {
+    const key = tokensToKey(newVarNameTokens);
+    if (!key) return;
+    const type = typeSel.value;
+    const graph = getActiveGraph();
+    const nameTokensCopy = JSON.parse(JSON.stringify(newVarNameTokens));
+
+    graph.variables[key] = type === 'str'
+      ? { type: 'str', tokens: new Array(), nameTokens: nameTokensCopy }
+      : { type, value: type === 'num' ? 0 : false, nameTokens: nameTokensCopy };
+
+    newVarNameTokens = new Array();
+    renderTokensIntoContainer(nameBox, newVarNameTokens);
+    saveState();
+    renderVariables();
+    loadActiveGraph();
+  };
+
+  // Helper to convert legacy plain string variable names into tokens if needed
+  function getVarDisplayTokens(graph, varKey) {
+    const vObj = graph.variables[varKey];
+    if (vObj && vObj.nameTokens && vObj.nameTokens.length) return vObj.nameTokens;
+    return varKey.split('').map(ch => ({ ch, svg: false }));
+  }
+
+  // 2. Render SVG glyph names in the left-sidebar Variables list
+  const origRenderVars = renderVariables;
+  renderVariables = function() {
+    origRenderVars();
+    const graph = getActiveGraph();
+    const keys = Object.keys(graph.variables);
+    document.querySelectorAll('#var-list .var-item').forEach((row, idx) => {
+      const key = keys[idx];
+      const label = row.querySelector('.var-name');
+      if (key && label) {
+        label.style.display = 'inline-flex';
+        label.style.alignItems = 'center';
+        label.style.gap = '1px';
+        renderTokensIntoContainer(label, getVarDisplayTokens(graph, key));
+      }
+    });
+  };
+
+  // 3. Render SVG glyph variable names inside if(bool), set(bool), and Get/Set blocks
+  const origLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    origLoad();
+    const graph = getActiveGraph();
+    const varNodeTypes = new Set(['IF_VAR', 'SET_VAR', 'GET_NUM', 'SET_NUM', 'GET_STR', 'SET_STR']);
+
+    graph.nodes.forEach(node => {
+      if (!varNodeTypes.has(node.type)) return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      const req = (node.type === 'GET_NUM' || node.type === 'SET_NUM') ? 'num'
+                : (node.type === 'GET_STR' || node.type === 'SET_STR') ? 'str' : 'bool';
+      const matching = Object.keys(graph.variables).filter(k => graph.variables[k].type === req);
+      if (!matching.length) return;
+
+      const controls = el.querySelector('.node-controls');
+      const oldSel = controls.querySelector('select.node-select');
+      if (!oldSel) return;
+
+      // Replace native <select> with a custom SVG-rendering variable picker button
+      const pickerWrap = document.createElement('div');
+      pickerWrap.style.cssText = 'position:relative;display:inline-block;';
+
+      const currentKey = matching.includes(node.varName) ? node.varName : matching[0];
+      node.varName = currentKey;
+
+      const btn = document.createElement('button');
+      btn.className = 'node-select';
+      btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:space-between;gap:4px;cursor:pointer;min-height:24px;width:104px;text-align:left;';
+      const preview = document.createElement('span');
+      preview.style.cssText = 'display:inline-flex;align-items:center;gap:1px;overflow:hidden;';
+      renderTokensIntoContainer(preview, getVarDisplayTokens(graph, currentKey));
+      const arrow = document.createElement('span');
+      arrow.textContent = '▾';
+      arrow.style.fontSize = '9px';
+      btn.append(preview, arrow);
+
+      const menu = document.createElement('div');
+      menu.style.cssText = 'display:none;position:absolute;top:100%;left:0;min-width:110px;background:#1e1e1e;border:1px solid #666;border-radius:4px;z-index:50;padding:2px;box-shadow:0 4px 10px rgba(0,0,0,0.6);';
+
+      matching.forEach(k => {
+        const opt = document.createElement('div');
+        opt.style.cssText = 'padding:4px 6px;cursor:pointer;display:flex;align-items:center;gap:1px;border-radius:3px;font-family:monospace;font-size:11px;';
+        renderTokensIntoContainer(opt, getVarDisplayTokens(graph, k));
+        opt.onmouseenter = () => opt.style.background = '#4caf50';
+        opt.onmouseleave = () => opt.style.background = 'transparent';
+        opt.onmousedown = e => {
+          e.stopPropagation();
+          node.varName = k;
+          menu.style.display = 'none';
+          saveState();
+          loadActiveGraph();
+        };
+        menu.appendChild(opt);
+      });
+
+      btn.onmousedown = e => {
+        e.stopPropagation();
+        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+      };
+      window.addEventListener('mousedown', () => { menu.style.display = 'none'; });
+
+      pickerWrap.append(btn, menu);
+      oldSel.replaceWith(pickerWrap);
+    });
+  };
+
+  renderVariables();
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Create the floating Glyph Translator popup card
+  const tip = document.createElement('div');
+  tip.id = 'glyph-translator-popup';
+  tip.style.cssText = [
+    'position:fixed',
+    'display:none',
+    'z-index:999',
+    'pointer-events:none',
+    'background:#1a1625',
+    'border:1px solid #a855f7',
+    'border-radius:6px',
+    'padding:5px 9px',
+    'box-shadow:0 4px 14px rgba(0,0,0,0.65)',
+    'font-family:monospace',
+    'font-size:12px',
+    'color:#e9d5ff',
+    'white-space:nowrap'
+  ].join(';');
+  document.body.appendChild(tip);
+
+  // 2. Tag every rendered inline <svg> glyph with its underlying letter
+  const origBuildSvg = buildInlineSvgElement;
+  buildInlineSvgElement = function(letter) {
+    const svg = origBuildSvg(letter);
+    svg.dataset.glyphChar = letter.toUpperCase();
+    return svg;
+  };
+
+  // 3. Extract translated plain text from any element containing inline glyphs
+  function getTranslationFromElement(el) {
+    const container = el.closest('.svg-text-box, .big-display-box, .var-name, .node-select, [data-glyph-host]');
+    if (!container) return null;
+    const svgs = container.querySelectorAll('svg.inline-glyph');
+    if (!svgs.length) return null;
+
+    let translated = '';
+    container.childNodes.forEach(node => {
+      if (node.nodeType === 1 && node.matches('svg.inline-glyph')) {
+        translated += node.dataset.glyphChar || '?';
+      } else if (node.nodeType === 1) {
+        const innerSvgs = node.querySelectorAll('svg.inline-glyph');
+        if (innerSvgs.length) {
+          innerSvgs.forEach(s => { translated += s.dataset.glyphChar || '?'; });
+        } else {
+          translated += node.textContent.replace(/\u00A0/g, ' ');
+        }
+      } else if (node.nodeType === 3) {
+        translated += node.textContent;
+      }
+    });
+    return { container, text: translated.trim() };
+  }
+
+  function showTipFor(container, text) {
+    if (!text) { tip.style.display = 'none'; return; }
+    const rect = container.getBoundingClientRect();
+    tip.innerHTML = `<span style="color:#a855f7;font-size:10px;font-weight:bold;margin-right:5px;">TRANSLATION:</span><strong style="color:#fff;letter-spacing:1px;">${text}</strong>`;
+    tip.style.display = 'block';
+
+    // Position neatly to the right side of the element (or left if near screen edge)
+    const tipW = tip.offsetWidth || 120;
+    let left = rect.right + 10;
+    if (left + tipW > window.innerWidth - 10) {
+      left = Math.max(10, rect.left - tipW - 10);
+    }
+    const top = Math.max(8, rect.top + (rect.height - tip.offsetHeight) / 2);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+
+  // 4. Show popup on mouse hover over any glyph container
+  document.addEventListener('mousemove', e => {
+    const found = getTranslationFromElement(e.target);
+    if (found) {
+      showTipFor(found.container, found.text);
+    } else if (!document.activeElement || !document.activeElement.classList.contains('svg-text-box')) {
+      tip.style.display = 'none';
+    }
+  });
+
+  // 5. Update popup live while typing or deleting glyphs inside a focused box
+  document.addEventListener('keyup', () => {
+    const active = document.activeElement;
+    if (active && active.classList.contains('svg-text-box')) {
+      const found = getTranslationFromElement(active);
+      if (found) showTipFor(found.container, found.text);
+      else tip.style.display = 'none';
+    }
+  });
+
+  document.addEventListener('focusout', () => {
+    tip.style.display = 'none';
+  });
+
+  // Re-render existing glyphs so they carry their data-glyph-char tags
+  renderVariables();
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  // 1. Register the "End Circuit ]" block under Arcane & Chips
+  BLOCK_DEFS.END_CIRCUIT = {
+    title: 'End Circuit ]',
+    cat: 'Arcane & Chips',
+    badge: 'END ]',
+    inputs: Array.of({ id: 'IN', type: 'bool' }),
+    outputs: new Array()
+  };
+
+  // Append to the right-sidebar palette cleanly
+  const prevPalette = renderPalette;
+  renderPalette = function() {
+    prevPalette();
+    const pal = document.getElementById('gate-palette');
+    if (!pal || pal.querySelector('[data-end-circuit-item]')) return;
+    const item = document.createElement('div');
+    item.className = 'palette-item';
+    item.dataset.endCircuitItem = '1';
+    item.draggable = true;
+    item.innerHTML = `<span class="palette-title">End Circuit ]</span><span class="palette-badge">END ]</span>`;
+    item.ondragstart = e => e.dataTransfer.setData('text/plain', 'END_CIRCUIT');
+    item.onclick = () => {
+      const r = viewport.getBoundingClientRect();
+      const c = screenToWorld(r.left + r.width / 2 - 80, r.top + r.height / 2 - 30);
+      spawnNode('END_CIRCUIT', c.x, c.y);
+    };
+    pal.appendChild(item);
+  };
+  renderPalette();
+
+  // 2. Evaluate incoming signal (supports both bool and num > 0) & count completed runs
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    prevEval();
+    const graph = getActiveGraph();
+    graph.nodes.forEach(node => {
+      if (node.type !== 'END_CIRCUIT') return;
+      const c = graph.connections.find(c => c.toNode === node.id && c.toPort === 'IN');
+      const src = c ? graph.nodes.find(n => n.id === c.fromNode) : null;
+      const raw = src && src.outValues ? src.outValues[c.fromPort] : false;
+      const active = typeof raw === 'number' ? raw > 0 : Boolean(raw);
+
+      if (active && !node.wasActive) {
+        node.runCount = (node.runCount || 0) + 1;
+      }
+      node.wasActive = active;
+      node.state = active;
+    });
+    updateVisuals();
+  };
+
+  // 3. Render the terminal "]" bracket visual, status badge, and run counter
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    prevLoad();
+    getActiveGraph().nodes.forEach(node => {
+      if (node.type !== 'END_CIRCUIT') return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+
+      el.style.borderRight = '4px solid #a855f7';
+      const controls = el.querySelector('.node-controls');
+      if (controls) {
+        controls.innerHTML = `
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div data-end-badge="${node.id}" style="padding:3px 7px;border-radius:4px;font-size:10px;font-weight:bold;background:#222;color:#888;border:1px solid #444;">IDLE</div>
+            <span style="font-family:monospace;font-size:18px;font-weight:bold;color:#c084fc;">]</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:10px;color:#aaa;">
+            <span data-end-count="${node.id}">Runs: ${node.runCount || 0}</span>
+            <button data-end-reset="${node.id}" class="icon-btn" title="Reset Run Count">↺</button>
+          </div>
+        `;
+        const rst = controls.querySelector(`[data-end-reset="${node.id}"]`);
+        if (rst) {
+          rst.onmousedown = e => e.stopPropagation();
+          rst.onclick = e => {
+            e.stopPropagation();
+            node.runCount = 0;
+            saveState();
+            updateVisuals();
+          };
+        }
+      }
+    });
+    updateVisuals();
+  };
+
+  // 4. Update the badge and counter live
+  const prevVis = updateVisuals;
+  updateVisuals = function() {
+    prevVis();
+    getActiveGraph().nodes.forEach(node => {
+      if (node.type !== 'END_CIRCUIT') return;
+      const badge = document.querySelector(`[data-end-badge="${node.id}"]`);
+      const countEl = document.querySelector(`[data-end-count="${node.id}"]`);
+      if (countEl) countEl.textContent = `Runs: ${node.runCount || 0}`;
+      if (badge) {
+        if (node.state) {
+          badge.textContent = 'ENDED ✔';
+          badge.style.background = '#1b3a24';
+          badge.style.color = '#4caf50';
+          badge.style.borderColor = '#4caf50';
+        } else {
+          badge.textContent = 'IDLE';
+          badge.style.background = '#222';
+          badge.style.color = '#888';
+          badge.style.borderColor = '#444';
+        }
+      }
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+<script>
+(function() {
+  const NEW_NB = {
+    START_BRACKET: { title: 'Start Bracket [', cat: 'Arcane & Chips', badge: '[ START', inputs: Array.of({ id: 'IN', type: 'bool' }), outputs: Array.of({ id: 'OUT', type: 'bool' }, { id: 'LEN', type: 'num' }) },
+    SUB_EXPONENT:  { title: 'Sub-Exponent [',  cat: 'Arcane & Chips', badge: '[ EXP',   inputs: Array.of({ id: 'LEN', type: 'num' }), outputs: Array.of({ id: 'LEN', type: 'num' }) },
+    ADAPTOR_C:     { title: 'Adaptor (C)',     cat: 'Arcane & Chips', badge: 'C-ADAPT', inputs: Array.of({ id: 'IN', type: 'any' }), outputs: Array.of({ id: 'BOOL', type: 'bool' }, { id: 'LEN', type: 'num' }, { id: 'TXT', type: 'str' }) }
+  };
+  Object.assign(BLOCK_DEFS, NEW_NB);
+
+  // 1. Append the 3 new blocks to the Arcane & Chips section in the right sidebar
+  const prevPalette = renderPalette;
+  renderPalette = function() {
+    prevPalette();
+    const pal = document.getElementById('gate-palette');
+    if (!pal) return;
+    Object.entries(NEW_NB).forEach(([key, def]) => {
+      if (pal.querySelector(`[data-nb-key="${key}"]`)) return;
+      const item = document.createElement('div');
+      item.className = 'palette-item';
+      item.dataset.nbKey = key;
+      item.draggable = true;
+      item.innerHTML = `<span class="palette-title">${def.title}</span><span class="palette-badge">${def.badge}</span>`;
+      item.ondragstart = e => e.dataTransfer.setData('text/plain', key);
+      item.onclick = () => {
+        const r = viewport.getBoundingClientRect();
+        const c = screenToWorld(r.left + r.width / 2 - 80, r.top + r.height / 2 - 30);
+        spawnNode(key, c.x, c.y);
+      };
+      pal.appendChild(item);
+    });
+  };
+  renderPalette();
+
+  // 2. Evaluate Start Bracket [, Sub-Exponent [, and Adaptor (C)
+  const prevEval = evaluateGraph;
+  evaluateGraph = function() {
+    const graph = getActiveGraph();
+    const getConn = (node, pid) => {
+      const c = graph.connections.find(c => c.toNode === node.id && c.toPort === pid);
+      if (!c) return { connected: false, val: undefined };
+      const s = graph.nodes.find(n => n.id === c.fromNode);
+      return { connected: true, val: s && s.outValues ? s.outValues[c.fromPort] : undefined };
+    };
+
+    const runThree = () => {
+      graph.nodes.forEach(node => {
+        if (!NEW_NB[node.type]) return;
+        if (!node.outValues) node.outValues = {};
+
+        if (node.type === 'START_BRACKET') {
+          const inp = getConn(node, 'IN');
+          const active = inp.connected ? (typeof inp.val === 'number' ? inp.val > 0 : Boolean(inp.val)) : Boolean(node.state);
+          const initLen = node.numValue !== undefined ? Number(node.numValue) : 1;
+          node.outValues.OUT = active;
+          node.outValues.LEN = active ? initLen : 0;
+        } else if (node.type === 'SUB_EXPONENT') {
+          const inp = getConn(node, 'LEN');
+          const base = inp.connected ? Number(inp.val) : (node.numValue !== undefined ? Number(node.numValue) : 2);
+          const exp = node.expVal !== undefined ? Number(node.expVal) : 2;
+          const res = Math.pow(base, exp);
+          node.outValues.LEN = Number.isFinite(res) ? Math.round(res * 1000) / 1000 : 0;
+        } else if (node.type === 'ADAPTOR_C') {
+          const inp = getConn(node, 'IN');
+          const raw = inp.val;
+          if (Array.isArray(raw)) {
+            // Adapting Text / SVG Glyph tokens -> Bool, Length, and Text
+            node.outValues.BOOL = raw.length > 0;
+            node.outValues.LEN = raw.length;
+            node.outValues.TXT = raw;
+          } else if (typeof raw === 'number') {
+            // Adapting Number / LEN -> Bool, Length, and Text digits
+            node.outValues.BOOL = raw > 0;
+            node.outValues.LEN = raw;
+            node.outValues.TXT = String(raw).split('').map(ch => ({ ch, svg: false }));
+          } else {
+            // Adapting Bool -> Bool, Length (1 or 0), and Text ("1" or "0")
+            const b = Boolean(raw);
+            node.outValues.BOOL = b;
+            node.outValues.LEN = b ? 1 : 0;
+            node.outValues.TXT = Array.of({ ch: b ? '1' : '0', svg: false });
+          }
+        }
+      });
+    };
+
+    runThree();
+    prevEval();
+    runThree();
+    prevEval();
+  };
+
+  // 3. Render custom UI controls inside Start Bracket [, Sub-Exponent [, and Adaptor (C)
+  const prevLoad = loadActiveGraph;
+  loadActiveGraph = function() {
+    prevLoad();
+    const graph = getActiveGraph();
+
+    graph.nodes.forEach(node => {
+      if (!NEW_NB[node.type]) return;
+      const el = document.querySelector(`.node[data-id="${node.id}"]`);
+      if (!el) return;
+      const controls = el.querySelector('.node-controls');
+      controls.innerHTML = '';
+
+      if (node.type === 'START_BRACKET') {
+        el.style.borderLeft = '4px solid #a855f7';
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;';
+        row.innerHTML = '<span style="font-family:monospace;font-size:18px;font-weight:bold;color:#c084fc;">[</span>';
+        const btn = document.createElement('button');
+        btn.className = `switch-btn ${node.state ? 'on' : ''}`;
+        btn.textContent = node.state ? 'START ON' : 'START OFF';
+        btn.onmousedown = e => e.stopPropagation();
+        btn.onclick = e => { e.stopPropagation(); node.state = !node.state; saveState(); evaluateGraph(); };
+        row.appendChild(btn);
+        controls.appendChild(row);
+
+        const lenWrap = document.createElement('div');
+        lenWrap.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:10px;color:#aaa;';
+        lenWrap.innerHTML = '<span>Init LEN:</span>';
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.className = 'node-input'; inp.style.width = '50px';
+        inp.value = node.numValue !== undefined ? node.numValue : 1;
+        inp.onmousedown = e => e.stopPropagation();
+        inp.oninput = () => { node.numValue = Number(inp.value) || 0; saveState(); evaluateGraph(); };
+        lenWrap.appendChild(inp);
+        controls.appendChild(lenWrap);
+      } else if (node.type === 'SUB_EXPONENT') {
+        el.style.borderLeft = '3px solid #38bdf8';
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:11px;color:#38bdf8;font-weight:bold;';
+        row.innerHTML = '<span>[ x<sup>n</sup></span>';
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.step = '0.5'; inp.className = 'node-input'; inp.style.width = '54px';
+        inp.value = node.expVal !== undefined ? node.expVal : 2;
+        inp.onmousedown = e => e.stopPropagation();
+        inp.oninput = () => { node.expVal = Number(inp.value) || 0; saveState(); evaluateGraph(); };
+        row.appendChild(inp);
+        controls.appendChild(row);
+      } else if (node.type === 'ADAPTOR_C') {
+        controls.innerHTML = '<div style="font-family:monospace;font-size:16px;font-weight:bold;color:#38bdf8;padding:2px 8px;border:1px solid #333;border-radius:4px;background:#141414;">C ⇄ ALL</div>';
+      }
+    });
+
+    // Ensure Adaptor (C)'s universal IN port accepts Bool, Num, or Text wires
+    document.querySelectorAll('.port.in[data-ptype="any"]').forEach(port => {
+      port.onmouseup = e => {
+        e.stopPropagation();
+        if (wiringFrom && wiringFrom.dataset.node !== port.dataset.node) {
+          graph.connections = graph.connections.filter(c => !(c.toNode === port.dataset.node && c.toPort === port.dataset.port));
+          graph.connections.push({
+            fromNode: wiringFrom.dataset.node,
+            fromPort: wiringFrom.dataset.port,
+            toNode: port.dataset.node,
+            toPort: port.dataset.port
+          });
+          saveState();
+        }
+        wiringFrom = null; tempWire = null; evaluateGraph();
+      };
+    });
+  };
+
+  loadActiveGraph();
+})();
+</script>
+</body>
+</html>
